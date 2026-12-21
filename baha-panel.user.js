@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.59
+// @version      3.60
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://*.gamer.com.tw/*
 // @noframes
@@ -2179,6 +2179,9 @@
                 '.global-container .main-container__row .main-container__center { width: auto !important; flex: 1 1 0 !important; min-width: 0 !important; max-width: 938px !important; }\n' +
                 '.global-container .main-container__row .main-container__right#BH-slave { flex: 0 1 300px !important; width: auto !important; min-width: 0 !important; }'
         );
+
+        // 中欄縮窄後，文章裡寫死寬度的圖片/影片會超出樓層面板，限制在內容寬度內
+        if (layoutOn) rules.push('.c-article img, .c-post__body img, .c-reply__item img, .c-article iframe, .c-post__body iframe { max-width: 100% !important; height: auto; }');
 
         // 隱藏頁面底部的橫向捲軸（clip 不會建立捲動容器，不影響 sticky 與捲動位置）
         if (layoutOn) rules.push('html, body { overflow-x: clip !important; }');
