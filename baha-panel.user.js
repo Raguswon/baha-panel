@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.63
+// @version      3.64
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://*.gamer.com.tw/*
 // @noframes
@@ -342,13 +342,7 @@
             row.classList.toggle('BLHidden', !!uid && blackListSet.has(uid));
         });
 
-        // 推/噓名單：巴哈每個彈窗都用同一個 id，所以要全部掃
-        document.querySelectorAll('[id="gpbpList"]').forEach(gpbpList => {
-            gpbpList.querySelectorAll('a[href], img[data-gamercard-userid], .gamercard[data-gamercard-userid]').forEach(el => {
-                const uid = (el.getAttribute('data-gamercard-userid') || getUserIdFromHref(el.getAttribute('href'))).toLowerCase();
-                el.classList.toggle('BLHidden', !!uid && blackListSet.has(uid));
-            });
-        });
+        hideBlacklistedVoters();
 
         document.querySelectorAll('[data-tippy-root]').forEach(tip => {
             if (tip.querySelector('#gpbpList')) return;
@@ -534,6 +528,16 @@
                 blObserver.observe(document.body, { childList: true, subtree: true });
             }
         }
+    }
+
+    // 推/噓名單：巴哈每個彈窗都用同一個 id，所以要全部掃
+    function hideBlacklistedVoters() {
+        document.querySelectorAll('[id="gpbpList"]').forEach(gpbpList => {
+            gpbpList.querySelectorAll('a[href], img[data-gamercard-userid], .gamercard[data-gamercard-userid]').forEach(el => {
+                const uid = (el.getAttribute('data-gamercard-userid') || getUserIdFromHref(el.getAttribute('href'))).toLowerCase();
+                el.classList.toggle('BLHidden', !!uid && blackListSet.has(uid));
+            });
+        });
     }
 
     function scheduleBlacklistFlush() {
@@ -2745,8 +2749,7 @@
 
                             // 推/噓名單是彈窗開啟後才用 AJAX 填入，新增的節點本身比對不到，要看父層
                             if (target.closest?.('#gpbpList')) {
-                                pendingFullScan = true;
-                                needTrigger = true;
+                                hideBlacklistedVoters(); // 同步處理，趕在畫面繪製前，不用等下一個 frame
                                 continue;
                             }
 
