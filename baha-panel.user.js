@@ -6,11 +6,11 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.62
+// @version      3.63
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://*.gamer.com.tw/*
 // @noframes
-// @run-at       document-end
+// @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
@@ -2789,5 +2789,16 @@
         renderPanel();
     }
 
-    initUI();
+    // 在 document-start 就先套用樣式與背景，不等整頁解析完，減少畫面先閃一下原本樣子；其餘功能等 DOM 就緒再啟動
+    applyUserStyles();
+    if (!document.body) {
+        const bodyWatch = new MutationObserver(() => {
+            if (!document.body) return;
+            bodyWatch.disconnect();
+            applyBackgroundLayer();
+        });
+        bodyWatch.observe(document.documentElement, { childList: true });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUI, { once: true });
+    else initUI();
 })();
