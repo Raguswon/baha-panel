@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.64
+// @version      3.65
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://*.gamer.com.tw/*
 // @noframes
@@ -37,6 +37,7 @@
     const STYLE_ID = 'baha-cui-user-style';
     const ROOT_ID = 'baha-cui-root';
     const BG_ID = 'baha-cui-bg';
+    const COUNT_STYLE_ID = 'baha-cui-counts';
     const NAV_BTN_ID = 'baha-cui-nav-btn';
 
     const IS_FORUM_BL_PAGE =
@@ -2099,21 +2100,6 @@
         // 黑名單與推噓數隱藏樣式
         rules.push('.BlockHide, .BLHidden, .BLReplyHidden { display: none !important; }\n.BLSearchHide { visibility: hidden !important; }');
 
-        if (localStorage.getItem(BL_GP_KEY) !== 'false') {
-            rules.push(
-                '.postcount .postgp > span, .c-post__body__buttonbar .gp .count, .c-reply__item .gp-count { font-size: 0 !important; color: transparent !important; }\n' +
-                '.postcount .postgp > span::after, .c-post__body__buttonbar .gp .count::after, .c-reply__item .gp-count::after { content: "-" !important; font-size: 13px !important; color: #999 !important; }\n' +
-                '.search-result_article .forum-textinfo > span:nth-of-type(2) { font-size: 0 !important; }\n' +
-                '.search-result_article .forum-textinfo > span:nth-of-type(2)::after { content: "GP -"; font-size: 13px !important; color: #999 !important; }'
-            );
-        }
-        if (localStorage.getItem(BL_BP_KEY) !== 'false') {
-            rules.push(
-                '.postcount .postbp > span, .c-post__body__buttonbar .bp .count, .c-reply__item .bp-count { font-size: 0 !important; color: transparent !important; }\n' +
-                '.postcount .postbp > span::after, .c-post__body__buttonbar .bp .count::after, .c-reply__item .bp-count::after { content: "-" !important; font-size: 13px !important; color: #999 !important; }'
-            );
-        }
-
         // 頂部搜尋欄靠左樣式
         const layoutOn = layoutTweaksOn();
         if (layoutOn) {
@@ -2164,7 +2150,36 @@
         }
     }
 
+    // 推噓數隱藏規則放在獨立的 <style>，內容沒變就不重寫，避免其他功能重建樣式時數字又閃出來
+    function applyCountHideStyle() {
+        const rules = [];
+        if (localStorage.getItem(BL_GP_KEY) !== 'false') {
+            rules.push(
+                '.postcount .postgp > span, .c-post__body__buttonbar .gp .count, .c-reply__item .gp-count { font-size: 0 !important; color: transparent !important; }\n' +
+                '.postcount .postgp > span::after, .c-post__body__buttonbar .gp .count::after, .c-reply__item .gp-count::after { content: "-" !important; font-size: 13px !important; color: #999 !important; }\n' +
+                '.search-result_article .forum-textinfo > span:nth-of-type(2) { font-size: 0 !important; }\n' +
+                '.search-result_article .forum-textinfo > span:nth-of-type(2)::after { content: "GP -"; font-size: 13px !important; color: #999 !important; }'
+            );
+        }
+        if (localStorage.getItem(BL_BP_KEY) !== 'false') {
+            rules.push(
+                '.postcount .postbp > span, .c-post__body__buttonbar .bp .count, .c-reply__item .bp-count { font-size: 0 !important; color: transparent !important; }\n' +
+                '.postcount .postbp > span::after, .c-post__body__buttonbar .bp .count::after, .c-reply__item .bp-count::after { content: "-" !important; font-size: 13px !important; color: #999 !important; }'
+            );
+        }
+        const css = rules.join('\n');
+        const parent = document.head || document.documentElement;
+        let el = document.getElementById(COUNT_STYLE_ID);
+        if (!el) {
+            el = document.createElement('style');
+            el.id = COUNT_STYLE_ID;
+            parent.appendChild(el);
+        }
+        if (el.textContent !== css) el.textContent = css;
+    }
+
     function applyUserStyles() {
+        applyCountHideStyle();
         const parent = document.head || document.documentElement;
         if (!parent) return;
         let styleEl = document.getElementById(STYLE_ID);
@@ -2173,7 +2188,8 @@
             styleEl.id = STYLE_ID;
             parent.appendChild(styleEl);
         }
-        styleEl.textContent = buildCss();
+        const css = buildCss();
+        if (styleEl.textContent !== css) styleEl.textContent = css;
         applyBackgroundLayer();
         applySearchBarLeft();
         tintOpaquePanels();
