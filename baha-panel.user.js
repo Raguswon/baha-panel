@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.61
+// @version      3.62
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://*.gamer.com.tw/*
 // @noframes
@@ -1989,8 +1989,6 @@
     // =========================================================================
     // 模組三：頂部搜尋欄靠左、左側抽屜與空隙掃描
     // =========================================================================
-    const STRUCTURAL_TAGS = new Set(['BODY', 'DIV', 'MAIN', 'SECTION', 'HEADER', 'NAV', 'ASIDE']);
-    const SKIP_CLASSES = ['c-section', 'c-post', 'b-list', 'c-reply'];
 
     const layoutTweaksOn = () => config.layoutTweaks.enabled !== false;
 
@@ -2090,50 +2088,6 @@
     }
 
 
-    function clearAutoFix() {
-        document.querySelectorAll('[data-bcui-clear-left]').forEach(el => el.removeAttribute('data-bcui-clear-left'));
-    }
-
-    function runAutoFixLeft() {
-        clearAutoFix();
-        const stats = { offsets: 0 };
-        if (!document.body || !layoutTweaksOn()) return stats;
-
-        const minWide = Math.min(480, window.innerWidth * 0.45);
-        const queue = [{ el: document.body, depth: 0 }];
-
-        while (queue.length > 0) {
-            const { el, depth } = queue.shift();
-            if (!el || !STRUCTURAL_TAGS.has(el.tagName)) continue;
-            if (el.id === ROOT_ID || el.id === BG_ID) continue;
-            if (depth > 0 && SKIP_CLASSES.some(c => el.classList.contains(c))) continue;
-
-            const s = getComputedStyle(el);
-            if (s.display === 'none') continue;
-
-            const r = el.getBoundingClientRect();
-            if (r.width >= minWide && r.height >= 28) {
-                const pl = parseFloat(s.paddingLeft) || 0;
-                const ml = parseFloat(s.marginLeft) || 0;
-                const lf = (s.position === 'fixed' || s.position === 'sticky' || s.position === 'absolute')
-                    ? (parseFloat(s.left) || 0) : 0;
-                if ((pl >= 100 && pl <= 380) || (ml >= 100 && ml <= 380) || (lf >= 100 && lf <= 380)) {
-                    el.setAttribute('data-bcui-clear-left', '1');
-                    stats.offsets++;
-                }
-            }
-
-            if (depth < 4) {
-                for (const child of el.children) {
-                    if (STRUCTURAL_TAGS.has(child.tagName)) {
-                        queue.push({ el: child, depth: depth + 1 });
-                    }
-                }
-            }
-        }
-        return stats;
-    }
-
     function buildCss() {
         const rules = [];
         const bg = config.background;
@@ -2167,24 +2121,6 @@
                 '[data-bcui-search-slot="abs"] { left: var(--bcui-search-abs-left, 220px) !important; right: auto !important; transform: none !important; margin-left: 0 !important; }'
             );
         }
-
-        // 清除大塊內容上多餘的左側位移（由 runAutoFixLeft 標記）
-        if (layoutOn) rules.push('[data-bcui-clear-left="1"] { margin-left: 0 !important; padding-left: 0 !important; left: 0 !important; }');
-
-        // 窄視窗自適應：巴哈在 ≤1440px 時把主欄固定 938px、右欄 300px 並設 min-width: max-content，
-        // 視窗窄於約 1254px 就會出現橫向捲軸、右側被切掉。這裡讓中欄與右欄可以縮小。
-        if (layoutOn) rules.push(
-                '.global-container .main-container__main { min-width: 0 !important; }\n' +
-                '.global-container .main-container__row { overflow-x: visible !important; max-width: 100% !important; }\n' +
-                '.global-container .main-container__row .main-container__center { width: auto !important; flex: 1 1 0 !important; min-width: 0 !important; max-width: 938px !important; }\n' +
-                '.global-container .main-container__row .main-container__right#BH-slave { flex: 0 1 300px !important; width: auto !important; min-width: 0 !important; }'
-        );
-
-        // 中欄縮窄後，文章裡寫死寬度的圖片/影片會超出樓層面板，限制在內容寬度內
-        if (layoutOn) rules.push('.c-article img, .c-post__body img, .c-reply__item img, .c-article iframe, .c-post__body iframe { max-width: 100% !important; height: auto; }');
-
-        // 隱藏頁面底部的橫向捲軸（clip 不會建立捲動容器，不影響 sticky 與捲動位置）
-        if (layoutOn) rules.push('html, body { overflow-x: clip !important; }');
 
         if (bg.enabled) {
             rules.push(
@@ -2277,9 +2213,9 @@
             { id: 'blacklist', cfg: 'blacklist', ui: 'bl-en', name: '黑名單',
               desc: '隱藏黑單的人的文章、留言與推噓名單',
               where: () => IS_BL_PAGE, run: w => (w ? (blCtl && blCtl.start()) : (blCtl && blCtl.stop())) },
-            { id: 'layoutTweaks', cfg: 'layoutTweaks', ui: 'lt-en', name: '版面微調',
-              desc: '窄視窗自適應、隱藏底部橫向捲軸、頂部搜尋欄靠左、清除左側多餘空隙',
-              where: () => true, run: () => { applyUserStyles(); runAutoFixLeft(); } },
+            { id: 'layoutTweaks', cfg: 'layoutTweaks', ui: 'lt-en', name: '搜尋欄置左',
+              desc: '頂部列的搜尋欄靠左排列',
+              where: () => true, run: () => applyUserStyles() },
             { id: 'navExtras', cfg: 'navExtras', ui: 'nx-en', name: '訂閱與推薦按鈕',
               desc: '頂部列通知旁加回「訂閱」「推薦」按鈕',
               where: () => true, run: w => (w ? NavExtras.start() : NavExtras.stop()) },
@@ -2782,11 +2718,9 @@
 
         ensureNavBtn();
         renderPanel();
-        runAutoFixLeft();
         setTimeout(() => {
             ensureNavBtn();
             applySearchBarLeft();
-            runAutoFixLeft();
         }, 600);
 
         let blStarted = false;
