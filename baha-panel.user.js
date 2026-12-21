@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.65
+// @version      3.66
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://*.gamer.com.tw/*
 // @noframes
@@ -1447,10 +1447,6 @@
                 .bfav-navitem .sticker-item .material-icons { color: #ffc933; }
                 .bfav-empty { font-size: 13px; color: #999; padding: 24px 12px; text-align: center; line-height: 1.6; }
                 .bmi-navitem .sticker-item .material-icons { color: #4dd0e1; }
-                /* 內容頁排成不換行的一橫排：就算 slick 算錯軌道寬度，最後一頁也不會掉到第二排把選單撐高 */
-                .sticker-list-content .slick-track { display: flex !important; flex-wrap: nowrap !important; }
-                .sticker-list-content .slick-track::before, .sticker-list-content .slick-track::after { display: none !important; }
-                .sticker-list-content .slick-slide { flex: 0 0 auto !important; }
                 .bmi-slide { box-sizing: border-box !important; height: 320px !important; max-height: 320px !important; overflow-y: auto !important; padding: 6px 8px; }
                 .bfav-slide { box-sizing: border-box; max-height: 320px !important; overflow-y: auto !important; }
                 .bmi-bar { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -1597,44 +1593,32 @@
             document.querySelectorAll('.bmi-slide').forEach(sl => fillMine(sl, msg));
         }
 
-        // 用巴哈自己的 slick 加一個「真的」分頁：貼圖包列在「最近使用」後面插一個 ★，
-        // 內容區在「最近使用」後面插一頁最愛。兩邊同位置各加一個，原生的「第 N 個圖示 ↔ 第 N-2 頁」對應不變。
+        // 用巴哈自己的 Swiper 加「真的」分頁：貼圖包列在「最近使用」後面插 ★ / 🖼，
+        // 內容區在「最近使用」後面插對應的頁。兩邊同位置各加，原生的「第 N 個圖示 ↔ 第 N-2 頁」對應不變。
         function ensureFavTab(wrapper) {
             if (wrapper.querySelector('.bfav-navitem, .bmi-navitem')) return true;
-            const $ = unsafeWindow.jQuery;
-            const nav = wrapper.querySelector('.sticker-index');
             const content = wrapper.querySelector('.sticker-list-content');
-            if (!$ || !$.fn || !$.fn.slick || !nav || !content) return false;
-            if (!nav.classList.contains('slick-initialized') || !content.classList.contains('slick-initialized')) return false; // 還沒初始化完，稍後再試
-            // 巴哈的貼圖包列設了 asNavFor：翻頁（按 ›）時會把內容區跳到「同樣的 index」，
-            // 但兩邊本來就差 2 頁，加了最愛/我的圖片後差更多，內容就亂跳。點選對應由巴哈自己的 click 處理，這裡把同步關掉。
-            $(nav).slick('slickSetOption', 'asNavFor', null, false);
-            // slickAdd(內容, 位置)：加在該位置「之後」。貼圖包列 index 2 = 時鐘；內容區 index 0 = 最近使用。
-            let navAt = 2, contentAt = 0;
+            const navSwiper = wrapper.querySelector('.sticker-index .swiper')?.swiper;
+            const contentSwiper = content?.swiper;
+            if (!navSwiper || !contentSwiper) return false; // 還沒初始化完，稍後再試
+            // 貼圖包列 index 2 = 時鐘（加在它後面）；內容區 index 0 = 最近使用
+            let navAt = 3, contentAt = 1;
+            const addTab = (cls, icon, title, inner) => {
+                contentSwiper.addSlide(contentAt++, h('div', { className: 'swiper-slide' }, [inner]));
+                navSwiper.addSlide(navAt++, h('li', { className: `tab-item swiper-slide ${cls}`, title }, [
+                    h('a', { className: 'sticker-item', href: 'javascript:;' }, [h('i', { className: 'material-icons', text: icon })])
+                ]));
+            };
             if (favOn) {
                 const slide = h('div', { className: 'sticker-content bfav-slide' });
                 fillSlide(slide);
-                $(content).slick('slickAdd', slide, contentAt);
-                $(nav).slick('slickAdd', h('li', { className: 'tab-item bfav-navitem', title: '最愛貼圖' }, [
-                    h('a', { className: 'sticker-item', href: 'javascript:;' }, [
-                        h('i', { className: 'material-icons', text: 'star' })
-                    ])
-                ]), navAt);
-                navAt++; contentAt++;
+                addTab('bfav-navitem', 'star', '最愛貼圖', slide);
             }
             if (mineOn) {
                 const mine = h('div', { className: 'sticker-content bmi-slide' });
                 fillMine(mine);
-                $(content).slick('slickAdd', mine, contentAt);
-                $(nav).slick('slickAdd', h('li', { className: 'tab-item bmi-navitem', title: '我的圖片' }, [
-                    h('a', { className: 'sticker-item', href: 'javascript:;' }, [
-                        h('i', { className: 'material-icons', text: 'photo_library' })
-                    ])
-                ]), navAt);
+                addTab('bmi-navitem', 'photo_library', '我的圖片', mine);
             }
-            // 請 slick 依目前實際寬度重算位置
-            $(content).slick('setPosition');
-            $(nav).slick('setPosition');
             return true;
         }
 
@@ -1656,7 +1640,7 @@
                 });
             });
             refreshStars();
-            // 貼圖包列（slick）可能比貼圖格子晚初始化，沒好就每 0.25 秒再試，最多約 6 秒
+            // 貼圖包列（Swiper）可能比貼圖格子晚初始化，沒好就每 0.25 秒再試，最多約 6 秒
             if (pending && retries < 24) {
                 retries++;
                 timer = setTimeout(decorate, 250);
