@@ -6,9 +6,9 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.67
+// @version      3.68
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
-// @match        https://*.gamer.com.tw/*
+// @match        https://forum.gamer.com.tw/*
 // @noframes
 // @run-at       document-start
 // @grant        GM_getValue
@@ -51,8 +51,7 @@
         location.hostname === 'forum.gamer.com.tw' &&
         /^\/(C|Co)\.php$/i.test(location.pathname);
 
-    // 小屋（創作頁）的留言也套用黑名單
-    const IS_BL_PAGE = IS_FORUM_BL_PAGE || location.hostname === 'home.gamer.com.tw';
+    const IS_BL_PAGE = IS_FORUM_BL_PAGE;
 
 
     const DEFAULT_CONFIG = {
@@ -2212,7 +2211,6 @@
     // 並在面板上標出原因，其他模組照常運作。「安全模式」可一次暫停全部模組。
     // =========================================================================
     const Mods = (function () {
-        const hostOk = () => location.hostname === 'forum.gamer.com.tw' || location.hostname === 'home.gamer.com.tw';
         const want = cfg => config[cfg].enabled !== false;
         const stickerRun = () => StickerFav.setParts(want('stickerFav'), want('myImages'));
 
@@ -2241,13 +2239,13 @@
               where: () => IS_FORUM_POST_PAGE, run: w => SpoilerAll.setEnabled(w) },
             { id: 'editorSwiper', cfg: 'editorSwiper', ui: 'esw-en', name: '輪播圖片修正（發文）',
               desc: '修正編輯器「建立輪播圖片」存成直排的問題',
-              where: hostOk, run: w => (w ? EditorSwiperFix.start() : EditorSwiperFix.stop()) },
+              where: () => true, run: w => (w ? EditorSwiperFix.start() : EditorSwiperFix.stop()) },
             { id: 'stickerFav', cfg: 'stickerFav', ui: 'sf-en', name: '貼圖最愛',
               desc: '貼圖加星號，貼圖包列多一個 ★ 最愛分頁',
-              where: hostOk, always: true, run: stickerRun },
+              where: () => true, always: true, run: stickerRun },
             { id: 'myImages', cfg: 'myImages', ui: 'mi-en', name: '我的圖片',
               desc: '貼圖包列多一個 🖼 分頁，存常用圖片與 GIF，點一下插入',
-              where: hostOk, always: true, run: stickerRun }
+              where: () => true, always: true, run: stickerRun }
         ];
 
         const applied = {};
