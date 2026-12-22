@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.70
+// @version      3.71
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -557,7 +557,9 @@
     }
 
     // =========================================================================
-    // 模組：X/Twitter 解析卡片（VxTwitter / FxTwitter，邏輯移植自 ermiana）
+    // 模組：X/Twitter 解析卡片（VxTwitter / FxTwitter）
+    // 解析邏輯移植自 ermiana（https://github.com/canaria3406/ermiana）
+    // Copyright (c) 2023 canaria3406，MIT License，全文見本專案 LICENSE
     // =========================================================================
     const TweetCard = (function () {
         const TW_STYLE_ID = 'baha-fx-tweet-style';
@@ -903,7 +905,8 @@
         function infoFromLink(a) {
             const url = realUrl(a);
             const m = url.match(STATUS_RE);
-            return m ? { user: m[1], id: m[2], url } : null;
+            // 網址來自文章內容，只保留 X 的帳號與推文編號重組，不直接拿來當連結
+            return m ? { user: m[1], id: m[2], url: canonicalTwitterUrl(url, m[2]) } : null;
         }
 
         function extractTweetInfo(el) {
