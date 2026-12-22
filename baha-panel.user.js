@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.66
+// @version      3.67
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://*.gamer.com.tw/*
 // @noframes
@@ -23,6 +23,9 @@
 
 (function () {
     'use strict';
+
+    // 哈啦區首頁是巴哈重寫的 React 新版：頁面接手前改動 DOM 會讓它整頁重畫、畫面壞掉，整支腳本在這頁不執行
+    if (location.hostname === 'forum.gamer.com.tw' && location.pathname === '/') return;
 
     // --- 儲存鍵（沿用舊版設定與資料） ---
     const STORAGE_KEY = 'baha_custom_ui_config_v24';
