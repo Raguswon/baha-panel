@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.69
+// @version      3.70
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -184,8 +184,9 @@
     let blOn = false;      // 黑名單模組是否啟用
     let blCtl = null;      // 由 initUI 設定：{ start, stop }
     let pendingContainers = new Set();
-    let pendingFullScan = false;
+    let pendingFilter = false;
     let blRaf = 0;
+    const REPLY_LIST_SEL = 'div[id^="Commendlist_"]';
 
     function getUserIdFromHref(href) {
         if (!href) return '';
@@ -227,31 +228,24 @@
         blackListSet = next;
     }
 
-    function loadOfficialBlackList(forceRefresh = false) {
+    function readOfficialCache() {
+        const c = safeParseJSON(localStorage.getItem(BL_CACHE_KEY), null);
+        return c && Array.isArray(c.BlackList) ? c : { time: 0, BlackList: [] };
+    }
+
+    // 抓不到（連線失敗、未登入）時回傳 null，不動原本的快取
+    function fetchOfficialBlackList() {
         return new Promise(resolve => {
-            if (!forceRefresh) {
-                const cached = safeParseJSON(localStorage.getItem(BL_CACHE_KEY), null);
-                const midnight = new Date().setHours(0, 0, 0, 0);
-                if (cached && cached.time > midnight && Array.isArray(cached.BlackList)) {
-                    resolve(cached.BlackList.map(id => String(id).toLowerCase()));
-                    return;
-                }
-            }
             GM_xmlhttpRequest({
                 method: 'GET',
                 url: 'https://home.gamer.com.tw/ajax/friend_getData.php?here=0',
                 onload: res => {
-                    const matches = res.responseText.match(/data-gamercard-userid="([^"]+)"/g) || [];
-                    const list = matches
-                        .map(m => {
-                            const sub = m.match(/"([^"]+)"/);
-                            return sub ? sub[1].toLowerCase() : '';
-                        })
-                        .filter(Boolean);
+                    if (res.status !== 200 || res.responseText.startsWith('MSG_')) { resolve(null); return; }
+                    const list = [...res.responseText.matchAll(/data-gamercard-userid="([^"]+)"/g)].map(m => m[1].toLowerCase());
                     localStorage.setItem(BL_CACHE_KEY, JSON.stringify({ time: Date.now(), BlackList: list }));
                     resolve(list);
                 },
-                onerror: () => resolve([])
+                onerror: () => resolve(null)
             });
         });
     }
@@ -430,8 +424,12 @@
         }
     }
 
-    function processCommentContainer(container) {
-        if (!container || !container.isConnected) return;
+    function hasMoreReplies(container) {
+        const btn = container.closest('.c-reply')?.querySelector('.more-reply');
+        return !!btn && !btn.classList.contains('is-hide') && getComputedStyle(btn).display !== 'none';
+    }
+
+    function processCommentContainer(container, hasMoreBtn) {
         const replies = Array.from(container.children).filter(el => el.classList.contains('c-reply__item'));
         if (replies.length === 0) return;
 
@@ -439,7 +437,6 @@
         const recordByCommentId = new Map();
 
         for (const el of replies) {
-            el.classList.remove('BLReplyHidden');
             const floorEl = el.querySelector('div[name="comment_floor"]');
             if (!floorEl) continue;
 
@@ -493,15 +490,12 @@
         }
 
         const firstValid = records.find(r => Number.isFinite(r.originalFloor));
-        const moreBtn = container.closest('.c-reply')?.querySelector('.more-reply');
-        const hasMoreBtn = moreBtn && getComputedStyle(moreBtn).display !== 'none' && !moreBtn.classList.contains('is-hide');
-
         let expectedFloor = hasMoreBtn && firstValid ? firstValid.originalFloor : 1;
         const floorMap = Object.create(null);
 
         for (const r of records) {
+            r.el.classList.toggle('BLReplyHidden', r.hidden);
             if (r.hidden) {
-                r.el.classList.add('BLReplyHidden');
                 if (Number.isFinite(r.originalFloor)) floorMap[r.originalFloor] = 'X';
                 continue;
             }
@@ -518,16 +512,15 @@
         }
     }
 
-    function runBlacklistProcessing(fullScan, containers) {
+    // filterPage：重新比對樓層、搜尋結果、小屋留言、名片；containers：要重排的留言區
+    function runBlacklistProcessing(filterPage, containers) {
         if (!IS_BL_PAGE || !blOn) return;
         if (blObserver) blObserver.disconnect();
         try {
-            filterNonCommentElements();
-            if (fullScan) {
-                document.querySelectorAll('div[id^="Commendlist_"]').forEach(processCommentContainer);
-            } else {
-                containers.forEach(processCommentContainer);
-            }
+            // 先把要讀的版面狀態一次讀完再開始改，避免每個留言區都逼瀏覽器重算樣式
+            const jobs = [...containers].filter(c => c.isConnected).map(c => [c, hasMoreReplies(c)]);
+            if (filterPage) filterNonCommentElements();
+            jobs.forEach(([c, more]) => processCommentContainer(c, more));
         } finally {
             if (blObserver && document.body) {
                 blObserver.observe(document.body, { childList: true, subtree: true });
@@ -549,18 +542,18 @@
         if (blRaf) return;
         blRaf = requestAnimationFrame(() => {
             blRaf = 0;
-            const isFull = pendingFullScan;
+            const filterPage = pendingFilter;
             const batch = pendingContainers;
-            pendingFullScan = false;
+            pendingFilter = false;
             pendingContainers = new Set();
-            runBlacklistProcessing(isFull, batch);
+            runBlacklistProcessing(filterPage, batch);
             scheduleBgScroll();
         });
     }
 
     function applyBlacklistUpdate() {
         rebuildBlackListSet();
-        runBlacklistProcessing(true, new Set());
+        runBlacklistProcessing(true, document.querySelectorAll(REPLY_LIST_SEL));
     }
 
     // =========================================================================
@@ -974,10 +967,11 @@
             ]);
         }
 
+        const TARGET_SEL = 'blockquote.twitter-tweet, div.twitter-tweet-rendered, iframe[src*="platform.twitter.com/embed/"]';
+
         function scanAndReplace(root = document) {
-            const targets = root.querySelectorAll(
-                'blockquote.twitter-tweet, blockquote.bcui-lazy-tweet, div.twitter-tweet-rendered, iframe[src*="platform.twitter.com/embed/"]'
-            );
+            const targets = [...root.querySelectorAll(TARGET_SEL)];
+            if (root !== document && root.matches(TARGET_SEL)) targets.unshift(root);
             for (const el of targets) {
                 if (!el.isConnected || el.dataset.bfxProcessed) continue;
                 // 若是 iframe 且外層已是 .twitter-tweet-rendered，交給外層處理
@@ -1033,13 +1027,14 @@
                 (document.head || document.documentElement).appendChild(st);
             }
             const vh = Math.min(200, Math.max(30, Number(cfg.sizeVh) || 200));
-            st.textContent = `
+            const css = `
                 section.c-section .c-post__body .c-article__content {
                     ${cfg.padShort ? 'height' : 'max-height'}: ${vh}vh !important;
                     overflow-y: auto !important;
                     scrollbar-width: thin;
                 }
             `;
+            if (st.textContent !== css) st.textContent = css;
         }
         return { apply };
     })();
@@ -1172,6 +1167,7 @@
         const ICON_THUMB = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 20h3.6V9.5H2V20zm19.5-9.5c0-1-.85-1.85-1.85-1.85h-5.85l.88-4.23.03-.3c0-.38-.16-.73-.41-.98L13.3 2 7.2 8.1c-.34.34-.55.8-.55 1.32v8.73c0 1.02.83 1.85 1.85 1.85h8.35c.77 0 1.43-.46 1.7-1.13l2.8-6.54c.09-.21.15-.44.15-.68v-1.15z'/%3E%3C/svg%3E\")";
         let mo = null;
         let vo = null;
+        let subItem = null;
 
         function injectStyles() {
             if (document.getElementById(STYLE_ID)) return;
@@ -1350,7 +1346,7 @@
         function inject() {
             const noticeLi = document.querySelector('li.main-nav__item.notification');
             if (!noticeLi || document.querySelector('.bnx-navitem')) return;
-            const sub = makeItem('bnx-sub', '訂閱', btn => openList(btn, 'sub'), true);
+            const sub = subItem = makeItem('bnx-sub', '訂閱', btn => openList(btn, 'sub'), true);
             const rec = makeItem('bnx-rec', '推薦', btn => openList(btn, 'rec'));
             noticeLi.after(sub);
             sub.after(rec);
@@ -1390,7 +1386,11 @@
         function start() {
             if (mo) return;
             injectStyles();
-            const tick = () => { inject(); bindBadge(); };
+            const tick = () => {
+                if (subItem?.isConnected && badgeSrc?.isConnected) return; // 都已就位
+                inject();
+                bindBadge();
+            };
             tick();
             mo = new MutationObserver(tick);
             mo.observe(document.body, { childList: true, subtree: true });
@@ -2018,25 +2018,6 @@
                 el.children.length === 0 && el.textContent.includes('搜尋') && isVisibleTopSearch(el)
             );
 
-        let barHeight = 48;
-        const headerEl = searchTarget
-            ? (() => {
-                let p = searchTarget.parentElement;
-                while (p && p !== document.body) {
-                    const r = p.getBoundingClientRect();
-                    if (r.width >= window.innerWidth * 0.8 && r.height >= 36 && r.height <= 80 && r.top <= 5) return p;
-                    p = p.parentElement;
-                }
-                return null;
-            })()
-            : document.querySelector('.TOP-bh, header');
-
-        if (headerEl) {
-            const hr = headerEl.getBoundingClientRect();
-            if (hr.height >= 32 && hr.height <= 80) barHeight = Math.round(hr.bottom);
-        }
-        document.documentElement.style.setProperty('--bcui-topbar-h', `${barHeight}px`);
-
         if (!searchTarget) return;
 
         // 往上找頂部列直接子層，並沿途標記內層置中容器
@@ -2089,8 +2070,7 @@
         rules.push('.BlockHide, .BLHidden, .BLReplyHidden { display: none !important; }\n.BLSearchHide { visibility: hidden !important; }');
 
         // 頂部搜尋欄靠左樣式
-        const layoutOn = layoutTweaksOn();
-        if (layoutOn) {
+        if (layoutTweaksOn()) {
             rules.push(
                 '[data-bcui-topbar-grid="1"] { grid-template-columns: auto 1fr auto !important; }\n' +
                 '[data-bcui-logo-slot="1"] { flex: 0 0 auto !important; margin-right: 0 !important; }\n' +
@@ -2166,6 +2146,7 @@
         if (el.textContent !== css) el.textContent = css;
     }
 
+    let tintTimer = 0;
     function applyUserStyles() {
         applyCountHideStyle();
         const parent = document.head || document.documentElement;
@@ -2179,12 +2160,9 @@
         const css = buildCss();
         if (styleEl.textContent !== css) styleEl.textContent = css;
         applyBackgroundLayer();
-        applySearchBarLeft();
         tintOpaquePanels();
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', tintOpaquePanels, { once: true });
-        }
-        setTimeout(tintOpaquePanels, 800);
+        clearTimeout(tintTimer);
+        tintTimer = setTimeout(tintOpaquePanels, 800);
     }
 
     function injectTopNavButton(onOpen) {
@@ -2222,7 +2200,7 @@
               where: () => IS_BL_PAGE, run: w => (w ? (blCtl && blCtl.start()) : (blCtl && blCtl.stop())) },
             { id: 'layoutTweaks', cfg: 'layoutTweaks', ui: 'lt-en', name: '搜尋欄置左',
               desc: '頂部列的搜尋欄靠左排列',
-              where: () => true, run: () => applyUserStyles() },
+              where: () => true, run: () => applySearchBarLeft() },
             { id: 'navExtras', cfg: 'navExtras', ui: 'nx-en', name: '訂閱與推薦按鈕',
               desc: '頂部列通知旁加回「訂閱」「推薦」按鈕',
               where: () => true, run: w => (w ? NavExtras.start() : NavExtras.stop()) },
@@ -2510,7 +2488,9 @@
             return el;
         }
 
+        // 只有正在看這一頁時才畫（每一列都要查暱稱，平常載入頁面不該做）
         function renderBlacklistTab() {
+            if (!panel.classList.contains('open') || !paneBlacklist.classList.contains('active')) return;
             blGpCheck.checked = localStorage.getItem(BL_GP_KEY) !== 'false';
             blBpCheck.checked = localStorage.getItem(BL_BP_KEY) !== 'false';
             blStatusEl.textContent = `官方黑名單：${officialBlackList.length} 人（每日自動更新）`;
@@ -2597,11 +2577,7 @@
                         text: '同步官方名單',
                         onClick: () => {
                             blStatusEl.textContent = '同步中...';
-                            loadOfficialBlackList(true).then(list => {
-                                officialBlackList = list;
-                                applyBlacklistUpdate();
-                                renderBlacklistTab();
-                            });
+                            refreshOfficialBlackList();
                         }
                     })
                 ]),
@@ -2724,11 +2700,21 @@
         });
 
         ensureNavBtn();
-        renderPanel();
         setTimeout(() => {
             ensureNavBtn();
             applySearchBarLeft();
         }, 600);
+
+        function refreshOfficialBlackList() {
+            return fetchOfficialBlackList().then(list => {
+                if (list) {
+                    officialBlackList = list;
+                    applyBlacklistUpdate();
+                }
+                renderBlacklistTab();
+                if (!list) blStatusEl.textContent = '同步失敗：請確認已登入巴哈';
+            });
+        }
 
         let blStarted = false;
         blCtl = {
@@ -2737,51 +2723,31 @@
                 blOn = true;
                 if (blStarted) { applyBlacklistUpdate(); return; }
                 blStarted = true;
-                return loadOfficialBlackList(false).then(list => {
-                    if (!blOn) return; // 載入期間被關掉了
-                    officialBlackList = list;
-                    rebuildBlackListSet();
-
-                    blObserver = new MutationObserver(mutations => {
-                        let needTrigger = false;
-                        for (const m of mutations) {
-                            if (m.type !== 'childList' || m.addedNodes.length === 0) continue;
-                            const target = m.target;
-                            if (!target || target.nodeType !== 1) continue;
-                            if (target.id === ROOT_ID || target.id === BG_ID || target.closest?.(`#${ROOT_ID}`)) continue;
-
-                            // 推/噓名單是彈窗開啟後才用 AJAX 填入，新增的節點本身比對不到，要看父層
-                            if (target.closest?.('#gpbpList')) {
-                                hideBlacklistedVoters(); // 同步處理，趕在畫面繪製前，不用等下一個 frame
-                                continue;
-                            }
-
-                            const closestList = target.closest?.('div[id^="Commendlist_"]');
-                            if (closestList) {
-                                pendingContainers.add(closestList);
-                                needTrigger = true;
-                                continue;
-                            }
-                            for (const node of m.addedNodes) {
-                                if (node.nodeType !== 1) continue;
-                                if (node.matches?.('div[id^="Commendlist_"]')) {
-                                    pendingContainers.add(node);
-                                    needTrigger = true;
-                                } else if (
-                                    node.matches?.('section.c-section, .search-result_article, [data-tippy-root], #gpbpList, .dynamic-reply__row') ||
-                                    node.querySelector?.('div[id^="Commendlist_"], section.c-section, #gpbpList, .dynamic-reply__row')
-                                ) {
-                                    pendingFullScan = true;
-                                    needTrigger = true;
-                                }
-                            }
+                const PAGE_SEL = 'section.c-section, .search-result_article, [data-tippy-root], #gpbpList, .dynamic-reply__row';
+                blObserver = new MutationObserver(mutations => {
+                    let voters = false;
+                    for (const m of mutations) {
+                        if (m.addedNodes.length === 0) continue;
+                        // 推/噓名單是彈窗開啟後才用 AJAX 填入，新增的節點本身比對不到，要看父層
+                        if (m.target.closest('#gpbpList')) { voters = true; continue; }
+                        const list = m.target.closest(REPLY_LIST_SEL);
+                        if (list) { pendingContainers.add(list); continue; }
+                        for (const node of m.addedNodes) {
+                            if (node.nodeType !== 1) continue;
+                            if (node.matches(REPLY_LIST_SEL)) { pendingContainers.add(node); continue; }
+                            node.querySelectorAll(REPLY_LIST_SEL).forEach(c => pendingContainers.add(c));
+                            if (node.matches(PAGE_SEL) || node.querySelector(PAGE_SEL)) pendingFilter = true;
                         }
-                        if (needTrigger) scheduleBlacklistFlush();
-                    });
-
-                    runBlacklistProcessing(true, new Set());
-                    renderBlacklistTab();
+                    }
+                    if (voters) hideBlacklistedVoters(); // 同步處理，趕在畫面繪製前，不用等下一個 frame
+                    if (pendingFilter || pendingContainers.size) scheduleBlacklistFlush();
                 });
+
+                // 先用手上的名單立刻處理，過了一天才在背景更新
+                const cached = readOfficialCache();
+                officialBlackList = cached.BlackList;
+                applyBlacklistUpdate();
+                if (cached.time <= new Date().setHours(0, 0, 0, 0)) refreshOfficialBlackList();
             },
             stop() {
                 blOn = false;
@@ -2792,7 +2758,6 @@
 
         // --- 啟動各功能模組（彼此獨立，單一模組失敗不影響其他）---
         Mods.applyAll();
-        renderPanel();
     }
 
     // 在 document-start 就先套用樣式與背景，不等整頁解析完，減少畫面先閃一下原本樣子；其餘功能等 DOM 就緒再啟動
