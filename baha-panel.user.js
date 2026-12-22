@@ -6,9 +6,10 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.68
+// @version      3.69
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
+// @match        https://home.gamer.com.tw/*
 // @noframes
 // @run-at       document-start
 // @grant        GM_getValue
@@ -51,7 +52,8 @@
         location.hostname === 'forum.gamer.com.tw' &&
         /^\/(C|Co)\.php$/i.test(location.pathname);
 
-    const IS_BL_PAGE = IS_FORUM_BL_PAGE;
+    // 小屋（創作頁）的留言也套用黑名單
+    const IS_BL_PAGE = IS_FORUM_BL_PAGE || location.hostname === 'home.gamer.com.tw';
 
 
     const DEFAULT_CONFIG = {
