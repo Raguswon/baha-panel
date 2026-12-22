@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.71
+// @version      3.72
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -66,6 +66,7 @@
         floorNav: { enabled: true },
         floorHeight: { enabled: true, sizeVh: 200, padShort: false },
         spoilerAll: { enabled: true },
+        fullThread: { enabled: true },
         stickerFav: { enabled: true },
         background: {
             enabled: false,
@@ -1083,6 +1084,29 @@
             on = !!v;
             document.removeEventListener('click', onClick, true);
             if (on) document.addEventListener('click', onClick, true);
+        }
+        return { setEnabled };
+    })();
+
+    // =========================================================================
+    // 模組：查看全文修正
+    // 單篇頁（Co.php）的「查看全文」連到 switch.php，它查不到樓層時會轉回同一篇，看起來像沒反應。
+    // C.php 本身就能用 sn 找到所在頁，所以按下時直接改連過去，並捲到原本那一樓（<a name="sn">）。
+    // =========================================================================
+    const FullThread = (function () {
+        function onClick(e) {
+            const a = e.target.closest?.('a[href*="/switch.php?"]');
+            if (!a) return;
+            const p = new URL(a.href).searchParams;
+            const [bsn, snA, sn] = ['bsn', 'snA', 'sn'].map(k => p.get(k));
+            if (bsn && snA && sn) a.href = `https://forum.gamer.com.tw/C.php?bsn=${bsn}&snA=${snA}&sn=${sn}#${sn}`;
+        }
+
+        function setEnabled(v) {
+            for (const type of ['click', 'auxclick']) { // auxclick：中鍵開新分頁
+                document.removeEventListener(type, onClick, true);
+                if (v) document.addEventListener(type, onClick, true);
+            }
         }
         return { setEnabled };
     })();
@@ -2220,6 +2244,9 @@
             { id: 'spoilerAll', cfg: 'spoilerAll', ui: 'sp-en', name: '暴雷一鍵全開',
               desc: '點一個暴雷，同一樓全部展開，Shift+點擊整頁全開',
               where: () => IS_FORUM_POST_PAGE, run: w => SpoilerAll.setEnabled(w) },
+            { id: 'fullThread', cfg: 'fullThread', ui: 'ft-en', name: '查看全文修正',
+              desc: '修正單篇頁按「查看全文」留在同一頁的問題',
+              where: () => IS_FORUM_POST_PAGE, run: w => FullThread.setEnabled(w) },
             { id: 'editorSwiper', cfg: 'editorSwiper', ui: 'esw-en', name: '輪播圖片修正（發文）',
               desc: '修正編輯器「建立輪播圖片」存成直排的問題',
               where: () => true, run: w => (w ? EditorSwiperFix.start() : EditorSwiperFix.stop()) },
