@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.75
+// @version      3.76
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -575,8 +575,30 @@
         const STATUS_RE = /(?:twitter|x)\.com\/([^/?#]+)\/status\/(\d+)/i;
         const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
         const MAX_MEDIA = 4;
-        const CACHE_TTL = 3600 * 1000; // 同 ermiana：快取 1 小時
-        const cache = new Map();       // id -> { t, promise }
+        const CACHE_KEY = 'BHTweetCache'; // 解析結果存起來，重新整理或再點進來直接顯示
+        const CACHE_TTL = 24 * 3600 * 1000;
+        const CACHE_MAX = 200;
+        const FX_DELAY = 1500;            // VX 超過這個時間沒回應就同時問 FX
+        const pending = new Map();        // id -> promise
+        let saved = null;                 // id -> { t, tweet }
+        let saveTimer = 0;
+
+        function cachedTweet(id) {
+            saved = saved || safeParseJSON(GM_getValue(CACHE_KEY, '{}'), {});
+            const hit = saved[id];
+            return hit && Date.now() - hit.t < CACHE_TTL ? hit.tweet : null;
+        }
+
+        function saveTweet(id, tweet) {
+            saved[id] = { t: Date.now(), tweet };
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => {
+                // 先併入其他分頁存的，只留最新的幾則
+                const all = Object.entries({ ...safeParseJSON(GM_getValue(CACHE_KEY, '{}'), {}), ...saved });
+                saved = Object.fromEntries(all.sort((a, b) => b[1].t - a[1].t).slice(0, CACHE_MAX));
+                GM_setValue(CACHE_KEY, JSON.stringify(saved));
+            }, 500);
+        }
 
         function injectStyles() {
             if (document.getElementById(TW_STYLE_ID)) return;
@@ -756,21 +778,30 @@
             return normalizeVx(data, id);
         }
 
-        // ermiana 順序：VX 優先 → FX 備援；先用 /i/status/<id>，不行再帶真實使用者名稱重試
+        // VX 優先；VX 失敗或太慢才問 FX，誰先成功就用誰
+        function fetchFrom(id, u, errors) {
+            const note = label => e => { errors.push(`${label}/${u}: ${e.message}`); throw e; };
+            const vx = vxFetch(id, u).catch(note('vx'));
+            const fx = new Promise(go => {
+                const timer = setTimeout(go, FX_DELAY);
+                vx.then(() => clearTimeout(timer), go);
+            }).then(() => fxFetch(id, u)).catch(note('fx'));
+            return Promise.any([vx, fx]);
+        }
+
+        // 先用 /i/status/<id>，不行再帶真實使用者名稱重試
         function fetchTweet(id, user) {
-            const hit = cache.get(id);
-            if (hit && Date.now() - hit.t < CACHE_TTL) return hit.promise;
+            if (pending.has(id)) return pending.get(id);
             const users = ['i'];
             if (user && user !== 'i' && HANDLE_RE.test(user)) users.push(user);
-            const attempts = [];
-            for (const u of users) {
-                attempts.push(['vx/' + u, () => vxFetch(id, u)], ['fx/' + u, () => fxFetch(id, u)]);
-            }
             const promise = (async () => {
                 const errors = [];
-                for (const [label, run] of attempts) {
-                    try { return await run(); }
-                    catch (e) { errors.push(`${label}: ${e.message}`); }
+                for (const u of users) {
+                    try {
+                        const tweet = await fetchFrom(id, u, errors);
+                        saveTweet(id, tweet);
+                        return tweet;
+                    } catch { /* 原因已記在 errors */ }
                 }
                 // 所有來源都是「查無此推文」(HTTP 404 / HTML 錯誤頁)→ 顯示簡短提示
                 if (errors.every(e => /NOT_FOUND|HTTP 40[14]|has no tweet/.test(e))) {
@@ -783,8 +814,8 @@
                 }
                 throw new Error(errors.join(' | '));
             })();
-            cache.set(id, { t: Date.now(), promise });
-            promise.catch(() => cache.delete(id)); // 失敗不快取
+            pending.set(id, promise);
+            promise.catch(() => {}).finally(() => pending.delete(id));
             return promise;
         }
 
@@ -796,7 +827,7 @@
             const items = media.map(m => {
                 if (m.type === 'photo') {
                     return h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, [
-                        h('img', { src: m.url, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })
+                        h('img', { src: media.length > 1 ? twitterImageUrl(m.url, 'small') : m.url, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })
                     ]);
                 }
                 const isGif = m.type === 'gif';
@@ -940,6 +971,14 @@
             return null;
         }
 
+        function fillCard(card, tweet) {
+            card.textContent = '';
+            for (const child of renderTweetBody(tweet, false)) {
+                if (child) card.appendChild(child);
+            }
+        }
+
+        // 快捲到時就先抓，捲到時通常已經好了
         const observer = new IntersectionObserver(entries => {
             for (const entry of entries) {
                 if (!entry.isIntersecting) continue;
@@ -948,12 +987,7 @@
                 const { bfxId, bfxUser, bfxUrl } = card.dataset;
 
                 fetchTweet(bfxId, bfxUser)
-                    .then(tweet => {
-                        card.textContent = '';
-                        for (const child of renderTweetBody(tweet, false)) {
-                            if (child) card.appendChild(child);
-                        }
-                    })
+                    .then(tweet => fillCard(card, tweet))
                     .catch(err => {
                         console.error('[baha-fx-tweet]', bfxId, err.detail || err);
                         card.textContent = '';
@@ -963,7 +997,7 @@
                         ]));
                     });
             }
-        }, { rootMargin: '600px 0px' });
+        }, { rootMargin: '2000px 0px' });
 
         function makeCard(info) {
             return h('div', {
@@ -981,6 +1015,12 @@
 
         const TARGET_SEL = 'blockquote.twitter-tweet, div.twitter-tweet-rendered, iframe[src*="platform.twitter.com/embed/"]';
 
+        // 趁等推文資料時先和 X 的圖片主機連線
+        function preconnectImages() {
+            if (document.getElementById('bfx-preconnect')) return;
+            document.head.appendChild(h('link', { id: 'bfx-preconnect', rel: 'preconnect', href: 'https://pbs.twimg.com' }));
+        }
+
         function scanAndReplace(root = document) {
             const targets = [...root.querySelectorAll(TARGET_SEL)];
             if (root !== document && root.matches(TARGET_SEL)) targets.unshift(root);
@@ -995,8 +1035,11 @@
                 el.dataset.bfxProcessed = '1';
                 const card = makeCard(info);
 
+                const tweet = cachedTweet(info.id);
+                if (tweet) fillCard(card, tweet);
                 el.replaceWith(card);
-                observer.observe(card);
+                if (!tweet) observer.observe(card);
+                preconnectImages();
             }
         }
 
