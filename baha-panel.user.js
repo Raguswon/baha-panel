@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.73
+// @version      3.74
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -2117,6 +2117,7 @@
             if (bg.translucentCards) {
                 const alpha = Math.max(0.15, Math.min(1, Number(bg.cardAlpha) || 0.78));
                 rules.push(
+                    '.b-list-wrap { background: transparent !important; }\n' +
                     `.c-section__main, .b-list__row, .b-list__head, .BH-lbox, .BH-rbox { background-color: rgba(24, 26, 27, ${alpha}) !important; }\n` +
                     '.c-section__main .c-post, .c-section__main .c-post__header, .c-section__main .c-post__body, .c-section__main .c-reply, .c-section__main .c-reply__head, .c-section__main .c-reply__item { background-color: transparent !important; }\n' +
                     '.c-section__main .c-post__footer { background-color: rgba(0, 0, 0, 0.18) !important; }\n' +
