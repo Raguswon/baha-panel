@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.74
+// @version      3.75
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -27,6 +27,13 @@
 
     // 哈啦區首頁是巴哈重寫的 React 新版：頁面接手前改動 DOM 會讓它整頁重畫、畫面壞掉，整支腳本在這頁不執行
     if (location.hostname === 'forum.gamer.com.tw' && location.pathname === '/') return;
+
+    // 功能在網頁還在載入時就啟動；需要完整頁面的動作用這個等解析完再做
+    const isParsing = () => document.readyState === 'loading';
+    const whenParsed = fn => {
+        if (isParsing()) document.addEventListener('DOMContentLoaded', fn, { once: true });
+        else fn();
+    };
 
     // --- 儲存鍵（沿用舊版設定與資料） ---
     const STORAGE_KEY = 'baha_custom_ui_config_v24';
@@ -519,7 +526,8 @@
         if (blObserver) blObserver.disconnect();
         try {
             // 先把要讀的版面狀態一次讀完再開始改，避免每個留言區都逼瀏覽器重算樣式
-            const jobs = [...containers].filter(c => c.isConnected).map(c => [c, hasMoreReplies(c)]);
+            // 留言重新編號要整串都在才算得對，網頁還在載入時先不處理
+            const jobs = isParsing() ? [] : [...containers].filter(c => c.isConnected).map(c => [c, hasMoreReplies(c)]);
             if (filterPage) filterNonCommentElements();
             jobs.forEach(([c, more]) => processCommentContainer(c, more));
         } finally {
@@ -1000,7 +1008,7 @@
             if (started) return;
             started = true;
             injectStyles();
-            scanAndReplace(document);
+            whenParsed(() => scanAndReplace(document)); // 載入途中可能抓到只解析一半的推文，最後補掃一次
             mo = new MutationObserver(mutations => {
                 for (const m of mutations) {
                     for (const node of m.addedNodes) {
@@ -1834,19 +1842,22 @@
         function scan() {
             scanTimer = null;
             if (!started) return;
-            document.querySelectorAll(SEC_SEL).forEach(attach);
+            for (const sec of document.querySelectorAll(SEC_SEL)) {
+                if (isParsing() && !sec.nextElementSibling) continue; // 這樓還沒解析完
+                attach(sec);
+            }
         }
 
         function scheduleScan() {
             if (scanTimer) return;
-            scanTimer = setTimeout(scan, 200);
+            scanTimer = requestAnimationFrame(scan);
         }
 
         function start() {
             if (started) return;
             started = true;
             injectStyles();
-            scan();
+            whenParsed(scan);
             mo = new MutationObserver(muts => {
                 for (const m of muts) {
                     for (const n of m.addedNodes) {
@@ -2007,87 +2018,10 @@
     }
 
     // =========================================================================
-    // 模組三：頂部搜尋欄靠左、左側抽屜與空隙掃描
+    // 模組三：頁面樣式（搜尋欄靠左、半透明卡片）
     // =========================================================================
 
     const layoutTweaksOn = () => config.layoutTweaks.enabled !== false;
-
-    function clearSearchLeftFix() {
-        document.querySelectorAll('[data-bcui-search-slot]').forEach(el => {
-            el.removeAttribute('data-bcui-search-slot');
-            el.style.removeProperty('--bcui-search-abs-left');
-        });
-        document.querySelectorAll('[data-bcui-search-inner]').forEach(el => el.removeAttribute('data-bcui-search-inner'));
-        document.querySelectorAll('[data-bcui-logo-slot]').forEach(el => el.removeAttribute('data-bcui-logo-slot'));
-        document.querySelectorAll('[data-bcui-topbar-grid]').forEach(el => el.removeAttribute('data-bcui-topbar-grid'));
-    }
-
-    function applySearchBarLeft() {
-        clearSearchLeftFix();
-        if (!layoutTweaksOn()) return;
-
-        const isVisibleTopSearch = el => {
-            if (!el || el.closest(`#${ROOT_ID}`)) return false;
-            const r = el.getBoundingClientRect();
-            if (r.width < 80 || r.height < 16 || r.top < 0 || r.bottom > 80) return false;
-            const s = getComputedStyle(el);
-            return s.display !== 'none' && s.visibility !== 'hidden';
-        };
-
-        // 優先找可見的頂部搜尋框（涵蓋原生 input、.header__search 與偽裝成按鈕的搜尋框）
-        const searchTarget =
-            Array.from(document.querySelectorAll('input[type="text"], input[type="search"], input:not([type])')).find(isVisibleTopSearch) ||
-            Array.from(document.querySelectorAll('.header__search, [class*="search"]')).find(el => {
-                const r = el.getBoundingClientRect();
-                return isVisibleTopSearch(el) && r.width < window.innerWidth * 0.7;
-            }) ||
-            Array.from(document.querySelectorAll('button, a, div, span')).find(el =>
-                el.children.length === 0 && el.textContent.includes('搜尋') && isVisibleTopSearch(el)
-            );
-
-        if (!searchTarget) return;
-
-        // 往上找頂部列直接子層，並沿途標記內層置中容器
-        const inners = [];
-        let slot = searchTarget;
-        while (slot && slot !== document.body && slot.parentElement && slot.parentElement !== document.body) {
-            const parentStyle = getComputedStyle(slot.parentElement);
-            const parentRect = slot.parentElement.getBoundingClientRect();
-            const slotStyle = getComputedStyle(slot);
-
-            if (slotStyle.position === 'absolute' || slotStyle.position === 'fixed') {
-                let logoRight = 210;
-                for (const a of slot.parentElement.querySelectorAll('a, img')) {
-                    if (slot.contains(a)) continue;
-                    const ar = a.getBoundingClientRect();
-                    if (ar.left >= 30 && ar.right > 80 && ar.right < 320 && ar.height > 16) {
-                        logoRight = Math.max(logoRight, Math.round(ar.right));
-                    }
-                }
-                slot.style.setProperty('--bcui-search-abs-left', `${logoRight + 18}px`);
-                slot.setAttribute('data-bcui-search-slot', 'abs');
-                inners.forEach(el => el.setAttribute('data-bcui-search-inner', '1'));
-                return;
-            }
-
-            const isRowLayout = parentStyle.display.includes('flex') || parentStyle.display.includes('grid');
-            if (isRowLayout && parentRect.width >= window.innerWidth * 0.7) {
-                slot.setAttribute('data-bcui-search-slot', 'flow');
-                inners.forEach(el => el.setAttribute('data-bcui-search-inner', '1'));
-                if (slot.previousElementSibling) {
-                    slot.previousElementSibling.setAttribute('data-bcui-logo-slot', '1');
-                }
-                if (parentStyle.display.includes('grid')) {
-                    slot.parentElement.setAttribute('data-bcui-topbar-grid', '1');
-                }
-                return;
-            }
-
-            inners.push(slot);
-            slot = slot.parentElement;
-        }
-    }
-
 
     function buildCss() {
         const rules = [];
@@ -2099,11 +2033,8 @@
         // 頂部搜尋欄靠左樣式
         if (layoutTweaksOn()) {
             rules.push(
-                '[data-bcui-topbar-grid="1"] { grid-template-columns: auto 1fr auto !important; }\n' +
-                '[data-bcui-logo-slot="1"] { flex: 0 0 auto !important; margin-right: 0 !important; }\n' +
-                '[data-bcui-search-slot="flow"] { margin-left: 18px !important; margin-right: auto !important; justify-self: start !important; justify-content: flex-start !important; }\n' +
-                '[data-bcui-search-inner="1"] { margin-left: 0 !important; margin-right: auto !important; justify-content: flex-start !important; }\n' +
-                '[data-bcui-search-slot="abs"] { left: var(--bcui-search-abs-left, 220px) !important; right: auto !important; transform: none !important; margin-left: 0 !important; }'
+                '.main-nav__left { flex: 0 0 auto !important; }\n' +
+                '.main-nav > .main-nav__form { margin-left: 18px !important; margin-right: auto !important; }'
             );
         }
 
@@ -2228,7 +2159,7 @@
               where: () => IS_BL_PAGE, run: w => (w ? (blCtl && blCtl.start()) : (blCtl && blCtl.stop())) },
             { id: 'layoutTweaks', cfg: 'layoutTweaks', ui: 'lt-en', name: '搜尋欄置左',
               desc: '頂部列的搜尋欄靠左排列',
-              where: () => true, run: () => applySearchBarLeft() },
+              where: () => true, run: () => applyUserStyles() },
             { id: 'navExtras', cfg: 'navExtras', ui: 'nx-en', name: '訂閱與推薦按鈕',
               desc: '頂部列通知旁加回「訂閱」「推薦」按鈕',
               where: () => true, run: w => (w ? NavExtras.start() : NavExtras.stop()) },
@@ -2654,7 +2585,7 @@
         }
 
         function ensureNavBtn() {
-            injectTopNavButton(() => togglePanel());
+            return injectTopNavButton(() => togglePanel());
         }
 
         function updateBgLabels() {
@@ -2730,11 +2661,12 @@
             }
         });
 
-        ensureNavBtn();
-        setTimeout(() => {
-            ensureNavBtn();
-            applySearchBarLeft();
-        }, 600);
+        // 頂部選單是巴哈用 JS 後來才產生的，一出現就把按鈕放上去
+        if (!ensureNavBtn()) {
+            const navWatch = new MutationObserver(() => { if (ensureNavBtn()) navWatch.disconnect(); });
+            navWatch.observe(document.body, { childList: true, subtree: true });
+            setTimeout(() => navWatch.disconnect(), 15000); // 有些頁面沒有這排選單
+        }
 
         function refreshOfficialBlackList() {
             return fetchOfficialBlackList().then(list => {
@@ -2778,6 +2710,7 @@
                 const cached = readOfficialCache();
                 officialBlackList = cached.BlackList;
                 applyBlacklistUpdate();
+                if (isParsing()) whenParsed(applyBlacklistUpdate);
                 if (cached.time <= new Date().setHours(0, 0, 0, 0)) refreshOfficialBlackList();
             },
             stop() {
@@ -2791,16 +2724,16 @@
         Mods.applyAll();
     }
 
-    // 在 document-start 就先套用樣式與背景，不等整頁解析完，減少畫面先閃一下原本樣子；其餘功能等 DOM 就緒再啟動
+    // 樣式在 document-start 就套上；<body> 一出現就啟動所有功能，不等整頁載完
     applyUserStyles();
-    if (!document.body) {
+    if (document.body) initUI();
+    else {
         const bodyWatch = new MutationObserver(() => {
             if (!document.body) return;
             bodyWatch.disconnect();
-            applyBackgroundLayer();
+            initUI();
         });
         bodyWatch.observe(document.documentElement, { childList: true });
     }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUI, { once: true });
-    else initUI();
+    whenParsed(tintOpaquePanels);
 })();
