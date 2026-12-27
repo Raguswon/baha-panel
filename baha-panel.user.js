@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.78
+// @version      3.79
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -61,7 +61,7 @@
         counts: null, // 隱藏推噓數 { hideGp, hideBp }，第一次執行時決定
         navExtras: { enabled: true },
         layoutTweaks: { enabled: true },
-        sidebar: { enabled: false }, // 會改掉巴哈原本的側欄，想用的人自己開
+        sidebar: { enabled: true },
         editorSwiper: { enabled: true },
         myImages: { enabled: true },
         tweetCard: { enabled: true },
