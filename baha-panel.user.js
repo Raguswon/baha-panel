@@ -6,8 +6,8 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.77
-// @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數。Alt+B 開啟面板
+// @version      3.78
+// @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
 // @noframes
@@ -61,6 +61,7 @@
         counts: null, // 隱藏推噓數 { hideGp, hideBp }，第一次執行時決定
         navExtras: { enabled: true },
         layoutTweaks: { enabled: true },
+        sidebar: { enabled: false }, // 會改掉巴哈原本的側欄，想用的人自己開
         editorSwiper: { enabled: true },
         myImages: { enabled: true },
         tweetCard: { enabled: true },
@@ -1037,6 +1038,43 @@
                 document.removeEventListener(type, onClick, true);
                 if (v) document.addEventListener(type, onClick, true);
             }
+        }
+        return { setEnabled };
+    })();
+
+    // =========================================================================
+    // 模組：收起左側欄
+    // 巴哈在寬視窗會把左側欄固定在旁邊；收起後滑鼠碰到左緣又會自動滑出，蓋住文章。
+    // 改成平常收著，點 ☰ 滑出，再點 ☰ 或點旁邊就收起（窄視窗巴哈本來就是這樣）。
+    // =========================================================================
+    const Sidebar = (function () {
+        const SB_STYLE_ID = 'baha-sidebar-style';
+        const WIDE = 1500; // 巴哈寬視窗的界線
+
+        function onClick(e) {
+            const side = document.querySelector('.main-sidebar__left');
+            if (!side || innerWidth < WIDE) return;
+            if (e.target.closest('.main-nav__toggle')) {
+                e.preventDefault();
+                e.stopPropagation(); // 巴哈自己的處理會把側欄固定在旁邊
+                side.classList.toggle('bsb-open');
+            } else if (!side.contains(e.target)) {
+                side.classList.remove('bsb-open');
+            }
+        }
+
+        function setEnabled(v) {
+            document.removeEventListener('click', onClick, true);
+            document.getElementById(SB_STYLE_ID)?.remove();
+            document.querySelector('.main-sidebar__left')?.classList.remove('bsb-open');
+            if (!v) return;
+            document.addEventListener('click', onClick, true);
+            (document.head || document.documentElement).appendChild(h('style', { id: SB_STYLE_ID, text: `
+                @media (min-width: ${WIDE}px) {
+                    .main-sidebar__left { position: fixed !important; left: 0; transform: translateX(-100%) !important; transition: transform .3s; }
+                    .main-sidebar__left.bsb-open { transform: none !important; }
+                }
+            ` }));
         }
         return { setEnabled };
     })();
@@ -2128,6 +2166,9 @@
             { id: 'layoutTweaks', cfg: 'layoutTweaks', ui: 'lt-en', name: '搜尋欄置左',
               desc: '頂部列的搜尋欄靠左排列',
               where: () => true, run: () => applyUserStyles() },
+            { id: 'sidebar', cfg: 'sidebar', ui: 'sb-en', name: '收起左側欄',
+              desc: '滑鼠移到左邊不會自動滑出，點 ☰ 才開',
+              where: () => true, run: w => Sidebar.setEnabled(w) },
             { id: 'navExtras', cfg: 'navExtras', ui: 'nx-en', name: '訂閱與推薦按鈕',
               desc: '頂部列通知旁加回「訂閱」「推薦」按鈕',
               where: () => true, run: w => (w ? NavExtras.start() : NavExtras.stop()) },
