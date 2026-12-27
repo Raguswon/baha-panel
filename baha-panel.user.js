@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.79
+// @version      3.80
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -956,6 +956,8 @@
         function apply(cfg) {
             let st = document.getElementById(FH_STYLE_ID);
             if (!cfg.enabled) { if (st) st.remove(); return; }
+            // 圖片提早載入（巴哈預設只提早 500px），捲到時樓層已經是最後的高度
+            (unsafeWindow.lazySizesConfig ||= {}).expand = 2500;
             if (!st) {
                 st = document.createElement('style');
                 st.id = FH_STYLE_ID;
@@ -966,6 +968,7 @@
                 section.c-section .c-post__body .c-article__content {
                     ${cfg.padShort ? 'height' : 'max-height'}: ${vh}vh !important;
                     overflow-y: auto !important;
+                    overflow-anchor: none !important; /* 框內圖片載入時，瀏覽器會為了對齊框內的位置而捲動整頁 */
                     scrollbar-width: thin;
                 }
             `;
