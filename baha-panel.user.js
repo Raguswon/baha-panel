@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.83
+// @version      3.84
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -2548,7 +2548,7 @@
 
         const panel = h('div', { id: 'baha-cui-panel' }, [
             h('div', { className: 'bcui-header' }, [
-                h('span', { text: `巴哈全能整合面板 v${GM_info.script.version}` }),
+                h('span', { text: `巴哈修正面板 v${GM_info.script.version}` }),
                 h('button', { className: 'bcui-btn', text: '✕', onClick: () => togglePanel() })
             ]),
             h('div', { className: 'bcui-tabs' }, tabBtns),
