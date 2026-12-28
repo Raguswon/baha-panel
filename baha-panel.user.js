@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.81
+// @version      3.82
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -2200,7 +2200,7 @@
             { id: 'fullThread', cfg: 'fullThread', ui: 'ft-en', name: '回到最新一樓',
               desc: '單篇頁按「查看全文」、編輯完文章發表後，都直接到整串的最新一樓',
               where: () => IS_FORUM_POST_PAGE, run: w => FullThread.setEnabled(w) },
-            { id: 'editorSwiper', cfg: 'editorSwiper', ui: 'esw-en', name: '輪播圖片修正（發文）',
+            { id: 'editorSwiper', cfg: 'editorSwiper', ui: 'esw-en', name: '輪播圖片修正',
               desc: '修正編輯器「建立輪播圖片」存成直排的問題',
               where: () => true, run: w => (w ? EditorSwiperFix.start() : EditorSwiperFix.stop()) },
             { id: 'stickerFav', cfg: 'stickerFav', ui: 'sf-en', name: '貼圖最愛',
