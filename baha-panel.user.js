@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.80
+// @version      3.81
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -1023,17 +1023,25 @@
     })();
 
     // =========================================================================
-    // 模組：查看全文修正
+    // 模組：回到最新一樓
     // 單篇頁（Co.php）的「查看全文」連到 switch.php，它查不到樓層時會轉回同一篇，看起來像沒反應。
     // 按下時直接改連整串的最新一樓（與文章列表的「最新回覆」連結同格式，#down 在最後一樓前面）。
     // =========================================================================
     const FullThread = (function () {
+        const latest = p => `https://forum.gamer.com.tw/C.php?bsn=${p.get('bsn')}&snA=${p.get('snA')}&last=1#down`;
+
         function onClick(e) {
             const a = e.target.closest?.('a[href*="/switch.php?"]');
             if (!a) return;
             const p = new URL(a.href).searchParams;
-            const [bsn, snA] = [p.get('bsn'), p.get('snA')];
-            if (bsn && snA) a.href = `https://forum.gamer.com.tw/C.php?bsn=${bsn}&snA=${snA}&last=1#down`;
+            if (p.get('bsn') && p.get('snA')) a.href = latest(p);
+        }
+
+        // 編輯完發表，巴哈會轉回編輯前網址上的頁數；從「最新」進來的網址沒有頁數，就變成第一頁
+        function afterEdit() {
+            const p = new URLSearchParams(location.search);
+            if (location.pathname === '/C.php' && !p.has('last') &&
+                /\/post1\.php\?.*type=3|\/post2\.php|\/post\/\d+\/edit\//.test(document.referrer)) location.replace(latest(p));
         }
 
         function setEnabled(v) {
@@ -1041,6 +1049,7 @@
                 document.removeEventListener(type, onClick, true);
                 if (v) document.addEventListener(type, onClick, true);
             }
+            if (v) afterEdit();
         }
         return { setEnabled };
     })();
@@ -2188,8 +2197,8 @@
             { id: 'spoilerAll', cfg: 'spoilerAll', ui: 'sp-en', name: '暴雷一鍵全開',
               desc: '點一個暴雷，同一樓全部展開，Shift+點擊整頁全開',
               where: () => IS_FORUM_POST_PAGE, run: w => SpoilerAll.setEnabled(w) },
-            { id: 'fullThread', cfg: 'fullThread', ui: 'ft-en', name: '查看全文修正',
-              desc: '單篇頁按「查看全文」直接開到整串的最新一樓',
+            { id: 'fullThread', cfg: 'fullThread', ui: 'ft-en', name: '回到最新一樓',
+              desc: '單篇頁按「查看全文」、編輯完文章發表後，都直接到整串的最新一樓',
               where: () => IS_FORUM_POST_PAGE, run: w => FullThread.setEnabled(w) },
             { id: 'editorSwiper', cfg: 'editorSwiper', ui: 'esw-en', name: '輪播圖片修正（發文）',
               desc: '修正編輯器「建立輪播圖片」存成直排的問題',
