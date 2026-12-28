@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.84
+// @version      3.85
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -2491,15 +2491,26 @@
         function addBlacklistIds() {
             const list = readCustomBlackList();
             const invalid = [];
+            let hitAuthor = false;
             for (const text of blAddInput.value.split(/[\s,，、;；]+/).filter(Boolean)) {
                 const id = getUserIdFromHref(text);
                 if (!/^\w+$/.test(id)) invalid.push(text);
-                else if (!list.some(x => idOf(x) === id)) list.push({ id, enabled: true });
+                else if (!list.some(x => idOf(x) === id)) {
+                    list.push({ id, enabled: true });
+                    if (id.toLowerCase() === 'nowsugar') hitAuthor = true;
+                }
             }
             changeBlacklist(list);
             // 不是帳號的留在輸入欄，讓使用者看到哪個沒加進去
             blAddInput.value = invalid.join(' ');
             if (invalid.length) blStatusEl.textContent = `沒加入：${invalid.join('、')}。請用帳號 ID（英數字）或小屋網址，不能用暱稱`;
+            if (hitAuthor) {
+                const m = document.cookie.match(/(?:^|;\s*)BAHAID=([^;]+)/);
+                const myId = m ? decodeURIComponent(m[1]).toLowerCase() : '';
+                const show = name => alert(`這是我的腳本，${name}你竟敢拿我的魔法對付我`);
+                if (myId) fetchNick(myId).then(name => show(name || myId));
+                else show('');
+            }
         }
 
         const paneBlacklist = h('div', { className: 'bcui-pane' }, [
