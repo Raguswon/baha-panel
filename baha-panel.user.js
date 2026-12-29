@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.89
+// @version      3.90
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -57,7 +57,7 @@
     const IS_BL_PAGE = IS_HOME || /^\/(B|C|Co|search)\.php$/i.test(location.pathname);
 
     const DEFAULT_CONFIG = {
-        blacklist: { enabled: true },
+        blacklist: { enabled: true, quickBlockBtn: true },
         counts: null, // 隱藏推噓數 { hideGp, hideBp }，第一次執行時決定
         navExtras: { enabled: true },
         layoutTweaks: { enabled: true },
@@ -334,7 +334,7 @@
 
     function filterNonCommentElements() {
         document.querySelectorAll('section.c-section').forEach(sec => {
-            ensurePostQuickBlockButton(sec);
+            if (config.blacklist.quickBlockBtn !== false) ensurePostQuickBlockButton(sec);
             let hit = false;
 
             const useridEl = sec.querySelector('.c-post__header__author .userid');
@@ -368,7 +368,7 @@
 
         // 文章列表：看發文者，不看最後回覆的人
         document.querySelectorAll('.b-list__row').forEach(row => {
-            ensureQuickBlockButton(row);
+            if (config.blacklist.quickBlockBtn !== false) ensureQuickBlockButton(row);
             row.classList.toggle('BLHidden', isBlacklistedLink(row.querySelector('.b-list__count__user a[href]')));
         });
 
@@ -2143,21 +2143,25 @@
         const bg = config.background;
 
         // 黑名單
-        rules.push(
-            '.BLHidden, .BLReplyHidden { display: none !important; }\n' +
-            '.b-list__count__user.bcui-qbl-cell { display: inline-flex !important; align-items: center; justify-content: flex-end; gap: 4px; max-width: 100%; }\n' +
-            '.bcui-qbl { opacity: 0; pointer-events: none; flex: 0 0 auto; width: 18px; height: 18px; padding: 0; margin: 0; border-radius: 4px; border: 1px solid rgba(220,38,38,.35); background: rgba(220,38,38,.10); color: #dc2626; font-size: 11px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .12s; }\n' +
-            'html[data-theme="dark"] .bcui-qbl { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.16); color: #f87171; }\n' +
-            '.b-list__row:hover .bcui-qbl, .bcui-qbl:focus-visible { opacity: 1; pointer-events: auto; }\n' +
-            '.bcui-qbl-post { margin-left: 6px; vertical-align: middle; }\n' +
-            '.c-section:hover .bcui-qbl-post, .c-post__header__author:hover .bcui-qbl-post { opacity: 1; pointer-events: auto; }\n' +
-            '.bcui-qbl:hover { filter: brightness(1.15); }\n' +
-            '.bcui-qbl-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483642; display: none; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 13px; }\n' +
-            'html[data-theme="dark"] .bcui-qbl-toast { background: #202325; color: #e5e7eb; border-color: #3f4448; box-shadow: 0 6px 20px rgba(0,0,0,.6); }\n' +
-            '.bcui-qbl-toast.show { display: flex; }\n' +
-            '.bcui-qbl-undo { padding: 2px 8px; border-radius: 4px; border: 1px solid #cbd5e1; background: transparent; color: #0284c7; font-size: 12px; cursor: pointer; }\n' +
-            'html[data-theme="dark"] .bcui-qbl-undo { border-color: #475569; color: #38bdf8; }'
-        );
+        rules.push('.BLHidden, .BLReplyHidden { display: none !important; }');
+        if (config.blacklist.quickBlockBtn !== false) {
+            rules.push(
+                '.b-list__count__user.bcui-qbl-cell { display: inline-flex !important; align-items: center; justify-content: flex-end; gap: 4px; max-width: 100%; }\n' +
+                '.bcui-qbl { opacity: 0; pointer-events: none; flex: 0 0 auto; width: 18px; height: 18px; padding: 0; margin: 0; border-radius: 4px; border: 1px solid rgba(220,38,38,.35); background: rgba(220,38,38,.10); color: #dc2626; font-size: 11px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .12s; }\n' +
+                'html[data-theme="dark"] .bcui-qbl { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.16); color: #f87171; }\n' +
+                '.b-list__row:hover .bcui-qbl, .bcui-qbl:focus-visible { opacity: 1; pointer-events: auto; }\n' +
+                '.bcui-qbl-post { margin-left: 6px; vertical-align: middle; }\n' +
+                '.c-section:hover .bcui-qbl-post, .c-post__header__author:hover .bcui-qbl-post { opacity: 1; pointer-events: auto; }\n' +
+                '.bcui-qbl:hover { filter: brightness(1.15); }\n' +
+                '.bcui-qbl-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483642; display: none; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 13px; }\n' +
+                'html[data-theme="dark"] .bcui-qbl-toast { background: #202325; color: #e5e7eb; border-color: #3f4448; box-shadow: 0 6px 20px rgba(0,0,0,.6); }\n' +
+                '.bcui-qbl-toast.show { display: flex; }\n' +
+                '.bcui-qbl-undo { padding: 2px 8px; border-radius: 4px; border: 1px solid #cbd5e1; background: transparent; color: #0284c7; font-size: 12px; cursor: pointer; }\n' +
+                'html[data-theme="dark"] .bcui-qbl-undo { border-color: #475569; color: #38bdf8; }'
+            );
+        } else {
+            rules.push('.bcui-qbl { display: none !important; }');
+        }
 
         // 頂部搜尋欄靠左樣式
         if (config.layoutTweaks.enabled) {
@@ -2453,6 +2457,7 @@
         const applySettings = () => {
             Mods.applyAll();
             applyUserStyles();
+            if (blOn && config.blacklist.quickBlockBtn !== false) filterNonCommentElements();
         };
 
         // 改設定一律走這裡：存檔、套用、更新面板
@@ -2708,6 +2713,7 @@
                     })
                 ]),
                 blStatusEl,
+                checkbox('qbl-btn', '顯示快速遮蔽按鈕', 'blacklist', 'quickBlockBtn'),
                 h('div', { className: 'bcui-row' }, [
                     blAddInput,
                     h('button', { className: 'bcui-btn primary', text: '加入', onClick: addBlacklistIds })
