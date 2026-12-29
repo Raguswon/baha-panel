@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.86
+// @version      3.87
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -347,6 +347,7 @@
 
         // 文章列表：看發文者，不看最後回覆的人
         document.querySelectorAll('.b-list__row').forEach(row => {
+            ensureQuickBlockButton(row);
             row.classList.toggle('BLHidden', isBlacklistedLink(row.querySelector('.b-list__count__user a[href]')));
         });
 
@@ -421,6 +422,84 @@
     function applyBlacklistUpdate() {
         rebuildBlackListSet();
         runBlacklistProcessing(true, document.querySelectorAll(REPLY_LIST_SEL));
+    }
+
+    let onBlacklistMutated = null;
+    let qblToastEl = null;
+    let qblToastTimer = 0;
+
+    function checkAuthorEgg(id) {
+        if (String(id || '').toLowerCase() !== 'nowsugar') return;
+        const m = document.cookie.match(/(?:^|;\s*)BAHAID=([^;]+)/);
+        const myId = m ? decodeURIComponent(m[1]).toLowerCase() : '';
+        const show = name => alert(`這是我的腳本，${name}你竟敢拿我的魔法對付我`);
+        if (myId) fetchNick(myId).then(name => show(name || myId));
+        else show('');
+    }
+
+    function showQuickBlockToast(id) {
+        if (!qblToastEl || !qblToastEl.isConnected) {
+            qblToastEl = h('div', { className: 'bcui-qbl-toast' }, [
+                h('span', { className: 'bcui-qbl-msg' }),
+                h('button', {
+                    type: 'button',
+                    className: 'bcui-qbl-undo',
+                    text: '復原',
+                    onClick: () => {
+                        const target = qblToastEl.dataset.uid;
+                        if (!target) return;
+                        writeCustomBlackList(readCustomBlackList().filter(x => idOf(x) !== target));
+                        applyBlacklistUpdate();
+                        if (onBlacklistMutated) onBlacklistMutated();
+                        clearTimeout(qblToastTimer);
+                        qblToastEl.classList.remove('show');
+                    }
+                })
+            ]);
+            (document.body || document.documentElement).appendChild(qblToastEl);
+        }
+        qblToastEl.dataset.uid = id;
+        qblToastEl.querySelector('.bcui-qbl-msg').textContent = `已加入黑名單：${id}`;
+        qblToastEl.classList.add('show');
+        clearTimeout(qblToastTimer);
+        qblToastTimer = setTimeout(() => qblToastEl && qblToastEl.classList.remove('show'), 5000);
+    }
+
+    function quickBlockUser(id) {
+        const list = readCustomBlackList();
+        const existing = list.find(x => idOf(x) === id);
+        if (existing) {
+            existing.enabled = true;
+        } else {
+            list.push({ id, enabled: true });
+        }
+        writeCustomBlackList(list);
+        applyBlacklistUpdate();
+        if (onBlacklistMutated) onBlacklistMutated();
+        showQuickBlockToast(id);
+        checkAuthorEgg(id);
+    }
+
+    function ensureQuickBlockButton(row) {
+        const cell = row.querySelector('.b-list__count__user');
+        if (!cell || cell.querySelector('.bcui-qbl')) return;
+        const a = cell.querySelector('a[href]');
+        const uid = getUserIdFromHref(a && a.getAttribute('href'));
+        if (!/^\w+$/.test(uid)) return;
+        cell.classList.add('bcui-qbl-cell');
+        const btn = h('button', {
+            type: 'button',
+            className: 'bcui-qbl',
+            title: `將 ${uid} 加入黑名單`,
+            'aria-label': `將 ${uid} 加入黑名單`,
+            text: '⊘',
+            onClick: e => {
+                e.preventDefault();
+                e.stopPropagation();
+                quickBlockUser(uid);
+            }
+        });
+        cell.insertBefore(btn, a);
     }
 
     // =========================================================================
@@ -2021,7 +2100,19 @@
         const bg = config.background;
 
         // 黑名單
-        rules.push('.BLHidden, .BLReplyHidden { display: none !important; }');
+        rules.push(
+            '.BLHidden, .BLReplyHidden { display: none !important; }\n' +
+            '.b-list__count__user.bcui-qbl-cell { display: inline-flex !important; align-items: center; justify-content: flex-end; gap: 4px; max-width: 100%; }\n' +
+            '.bcui-qbl { opacity: 0; pointer-events: none; flex: 0 0 auto; width: 18px; height: 18px; padding: 0; margin: 0; border-radius: 4px; border: 1px solid rgba(220,38,38,.35); background: rgba(220,38,38,.10); color: #dc2626; font-size: 11px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .12s; }\n' +
+            'html[data-theme="dark"] .bcui-qbl { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.16); color: #f87171; }\n' +
+            '.b-list__row:hover .bcui-qbl, .bcui-qbl:focus-visible { opacity: 1; pointer-events: auto; }\n' +
+            '.bcui-qbl:hover { filter: brightness(1.15); }\n' +
+            '.bcui-qbl-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483642; display: none; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 13px; }\n' +
+            'html[data-theme="dark"] .bcui-qbl-toast { background: #202325; color: #e5e7eb; border-color: #3f4448; box-shadow: 0 6px 20px rgba(0,0,0,.6); }\n' +
+            '.bcui-qbl-toast.show { display: flex; }\n' +
+            '.bcui-qbl-undo { padding: 2px 8px; border-radius: 4px; border: 1px solid #cbd5e1; background: transparent; color: #0284c7; font-size: 12px; cursor: pointer; }\n' +
+            'html[data-theme="dark"] .bcui-qbl-undo { border-color: #475569; color: #38bdf8; }'
+        );
 
         // 頂部搜尋欄靠左樣式
         if (config.layoutTweaks.enabled) {
@@ -2478,6 +2569,7 @@
             applyBlacklistUpdate();
             renderBlacklistTab();
         }
+        onBlacklistMutated = renderBlacklistTab;
 
         // 只有正在看這一頁時才畫（每一列都要查暱稱，平常載入頁面不該做）
         function renderBlacklistTab() {
@@ -2521,13 +2613,7 @@
             // 不是帳號的留在輸入欄，讓使用者看到哪個沒加進去
             blAddInput.value = invalid.join(' ');
             if (invalid.length) blStatusEl.textContent = `沒加入：${invalid.join('、')}。請用帳號 ID（英數字）或小屋網址，不能用暱稱`;
-            if (hitAuthor) {
-                const m = document.cookie.match(/(?:^|;\s*)BAHAID=([^;]+)/);
-                const myId = m ? decodeURIComponent(m[1]).toLowerCase() : '';
-                const show = name => alert(`這是我的腳本，${name}你竟敢拿我的魔法對付我`);
-                if (myId) fetchNick(myId).then(name => show(name || myId));
-                else show('');
-            }
+            if (hitAuthor) checkAuthorEgg('nowsugar');
         }
 
         const paneBlacklist = h('div', { className: 'bcui-pane' }, [
@@ -2667,6 +2753,9 @@
                 blObserver.disconnect();
                 blockWatch.disconnect();
                 document.querySelectorAll('.BLHidden, .BLReplyHidden').forEach(el => el.classList.remove('BLHidden', 'BLReplyHidden'));
+                document.querySelectorAll('.bcui-qbl').forEach(el => el.remove());
+                document.querySelectorAll('.bcui-qbl-cell').forEach(el => el.classList.remove('bcui-qbl-cell'));
+                if (qblToastEl) { clearTimeout(qblToastTimer); qblToastEl.remove(); qblToastEl = null; }
             }
         };
 
