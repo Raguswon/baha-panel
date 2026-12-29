@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.88
+// @version      3.89
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -267,6 +267,26 @@
                 onerror: () => resolve(null)
             });
         });
+    }
+
+    // 呼叫巴哈官方黑名單 API（與小屋頁 home_profile.js 的 blackList() 同一支）
+    async function addOfficialBlackList(id) {
+        const bytes = new Uint8Array(8);
+        crypto.getRandomValues(bytes);
+        const token = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+        document.cookie = `ckBahamutCsrfToken=${token}; domain=.gamer.com.tw; path=/; secure`;
+        const body = new FormData();
+        body.append('uid', id);
+        body.append('category', 'bad');
+        const res = await fetch('https://api.gamer.com.tw/user/v1/friend_add.php', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'X-Bahamut-Csrf-Token': token },
+            body
+        });
+        const data = await res.json();
+        if (data && data.error) throw new Error(data.error.message || '加入失敗');
+        return data;
     }
 
     // 依 ID 查目前暱稱（與滑鼠移到頭像時出現的玩家名片同一個資料來源，不會進入對方小屋），快取 7 天
@@ -2604,6 +2624,31 @@
             const rows = readCustomBlackList().filter(item => item.id).map(item => {
                 const id = idOf(item);
                 const enabled = item.enabled !== false;
+                const inOfficial = officialBlackList.includes(id);
+                const officialBtn = h('button', {
+                    className: 'bcui-btn',
+                    style: 'padding:1px 6px;',
+                    title: inOfficial ? '已在官方黑名單' : '加入巴哈官方黑名單',
+                    text: inOfficial ? '已黑' : '黑',
+                    disabled: inOfficial,
+                    onClick: async e => {
+                        const btn = e.currentTarget;
+                        btn.disabled = true;
+                        btn.textContent = '...';
+                        try {
+                            await addOfficialBlackList(id);
+                            checkAuthorEgg(id);
+                            if (!officialBlackList.includes(id)) officialBlackList.push(id);
+                            changeBlacklist(readCustomBlackList().filter(x => idOf(x) !== id));
+                            blStatusEl.textContent = `已將 ${id} 加入巴哈官方黑名單`;
+                            refreshOfficialBlackList();
+                        } catch (err) {
+                            btn.disabled = false;
+                            btn.textContent = '黑';
+                            blStatusEl.textContent = `加入官方黑名單失敗：${err.message || err}`;
+                        }
+                    }
+                });
                 return h('div', { className: `bcui-item ${enabled ? '' : 'disabled'}` }, [
                     h('input', {
                         type: 'checkbox',
@@ -2611,6 +2656,7 @@
                         onChange: e => changeBlacklist(readCustomBlackList().map(x => (idOf(x) === id ? { ...x, enabled: e.target.checked } : x)))
                     }),
                     nickSpan(id),
+                    officialBtn,
                     h('button', {
                         className: 'bcui-btn',
                         style: 'padding:1px 6px;',
