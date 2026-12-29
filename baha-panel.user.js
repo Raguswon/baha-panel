@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.90
+// @version      3.91
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -2151,7 +2151,7 @@
                 'html[data-theme="dark"] .bcui-qbl { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.16); color: #f87171; }\n' +
                 '.b-list__row:hover .bcui-qbl, .bcui-qbl:focus-visible { opacity: 1; pointer-events: auto; }\n' +
                 '.bcui-qbl-post { margin-left: 6px; vertical-align: middle; }\n' +
-                '.c-section:hover .bcui-qbl-post, .c-post__header__author:hover .bcui-qbl-post { opacity: 1; pointer-events: auto; }\n' +
+                '.c-post__header__author:hover .bcui-qbl-post { opacity: 1; pointer-events: auto; }\n' +
                 '.bcui-qbl:hover { filter: brightness(1.15); }\n' +
                 '.bcui-qbl-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483642; display: none; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 13px; }\n' +
                 'html[data-theme="dark"] .bcui-qbl-toast { background: #202325; color: #e5e7eb; border-color: #3f4448; box-shadow: 0 6px 20px rgba(0,0,0,.6); }\n' +
