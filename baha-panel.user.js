@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.92
+// @version      3.93
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -42,6 +42,7 @@
 
     const BL_CACHE_KEY = 'BHBlackList_Lite';
     const BL_CUSTOM_KEY = 'BHCustomBlackList_V2';
+    const HIDDEN_THREADS_KEY = 'BHHiddenThreads';
 
     const STYLE_ID = 'baha-cui-user-style';
     const ROOT_ID = 'baha-cui-root';
@@ -238,7 +239,25 @@
         localStorage.setItem(BL_MIGRATED_KEY, '1');
     }
 
+    // 隱藏的文章：[{ key: 'bsn=看板&snA=文章編號', title }]
+    let hiddenThreads = new Set();
+    const readHiddenThreads = () => safeParseJSON(GM_getValue(HIDDEN_THREADS_KEY, '[]'), []);
+
+    function changeHiddenThreads(list) {
+        GM_setValue(HIDDEN_THREADS_KEY, JSON.stringify(list));
+        applyBlacklistUpdate();
+        onBlacklistMutated();
+    }
+
+    const threadLink = row => row.querySelector('a[href*="C.php?"][href*="snA="]');
+
+    function threadKey(a) {
+        const p = new URL(a.href).searchParams;
+        return `bsn=${p.get('bsn')}&snA=${p.get('snA')}`;
+    }
+
     function rebuildBlackListSet() {
+        hiddenThreads = new Set(readHiddenThreads().map(x => x.key));
         blackListSet = new Set(officialBlackList);
         for (const item of readCustomBlackList()) {
             if (item.id && item.enabled !== false) blackListSet.add(idOf(item));
@@ -368,8 +387,10 @@
 
         // 文章列表：看發文者，不看最後回覆的人
         document.querySelectorAll('.b-list__row').forEach(row => {
-            if (config.blacklist.quickBlockBtn !== false) ensureQuickBlockButton(row);
-            row.classList.toggle('BLHidden', isBlacklistedLink(row.querySelector('.b-list__count__user a[href]')));
+            if (config.blacklist.quickBlockBtn !== false) ensureHideThreadButton(row);
+            const link = threadLink(row);
+            row.classList.toggle('BLHidden', isBlacklistedLink(row.querySelector('.b-list__count__user a[href]')) ||
+                (!!link && hiddenThreads.has(threadKey(link))));
         });
 
         // 小屋創作留言；回覆串包在母留言裡，母留言隱藏時整串一起隱藏
@@ -458,32 +479,16 @@
         else show('');
     }
 
-    function showQuickBlockToast(id) {
-        if (!qblToastEl || !qblToastEl.isConnected) {
-            qblToastEl = h('div', { className: 'bcui-qbl-toast' }, [
-                h('span', { className: 'bcui-qbl-msg' }),
-                h('button', {
-                    type: 'button',
-                    className: 'bcui-qbl-undo',
-                    text: '復原',
-                    onClick: () => {
-                        const target = qblToastEl.dataset.uid;
-                        if (!target) return;
-                        writeCustomBlackList(readCustomBlackList().filter(x => idOf(x) !== target));
-                        applyBlacklistUpdate();
-                        if (onBlacklistMutated) onBlacklistMutated();
-                        clearTimeout(qblToastTimer);
-                        qblToastEl.classList.remove('show');
-                    }
-                })
-            ]);
-            (document.body || document.documentElement).appendChild(qblToastEl);
-        }
-        qblToastEl.dataset.uid = id;
-        qblToastEl.querySelector('.bcui-qbl-msg').textContent = `已加入黑名單：${id}`;
-        qblToastEl.classList.add('show');
+    function showQuickBlockToast(text, undo) {
         clearTimeout(qblToastTimer);
-        qblToastTimer = setTimeout(() => qblToastEl && qblToastEl.classList.remove('show'), 5000);
+        if (qblToastEl) qblToastEl.remove();
+        const close = () => qblToastEl.classList.remove('show');
+        qblToastEl = h('div', { className: 'bcui-qbl-toast show' }, [
+            h('span', { className: 'bcui-qbl-msg', text }),
+            h('button', { type: 'button', className: 'bcui-qbl-undo', text: '復原', onClick: () => { undo(); close(); } })
+        ]);
+        document.body.appendChild(qblToastEl);
+        qblToastTimer = setTimeout(close, 5000);
     }
 
     function quickBlockUser(id) {
@@ -497,30 +502,39 @@
         writeCustomBlackList(list);
         applyBlacklistUpdate();
         if (onBlacklistMutated) onBlacklistMutated();
-        showQuickBlockToast(id);
+        showQuickBlockToast(`已加入黑名單：${id}`, () => {
+            writeCustomBlackList(readCustomBlackList().filter(x => idOf(x) !== id));
+            applyBlacklistUpdate();
+            onBlacklistMutated();
+        });
         checkAuthorEgg(id);
     }
 
-    function ensureQuickBlockButton(row) {
+    // 文章列表：只隱藏這一篇，不動作者
+    function hideThread(row) {
+        const key = threadKey(threadLink(row));
+        const title = row.querySelector('.b-list__main__title').textContent.trim();
+        const others = () => readHiddenThreads().filter(x => x.key !== key);
+        changeHiddenThreads([{ key, title }, ...others()]);
+        showQuickBlockToast(`已隱藏文章：${title}`, () => changeHiddenThreads(others()));
+    }
+
+    function ensureHideThreadButton(row) {
         const cell = row.querySelector('.b-list__count__user');
-        if (!cell || cell.querySelector('.bcui-qbl')) return;
-        const a = cell.querySelector('a[href]');
-        const uid = getUserIdFromHref(a && a.getAttribute('href'));
-        if (!/^\w+$/.test(uid)) return;
+        if (!cell || cell.querySelector('.bcui-qbl') || !threadLink(row)) return;
         cell.classList.add('bcui-qbl-cell');
-        const btn = h('button', {
+        cell.prepend(h('button', {
             type: 'button',
             className: 'bcui-qbl',
-            title: `將 ${uid} 加入黑名單`,
-            'aria-label': `將 ${uid} 加入黑名單`,
+            title: '隱藏這篇文章',
+            'aria-label': '隱藏這篇文章',
             text: '⊘',
             onClick: e => {
                 e.preventDefault();
                 e.stopPropagation();
-                quickBlockUser(uid);
+                hideThread(row);
             }
-        });
-        cell.insertBefore(btn, a);
+        }));
     }
 
     function ensurePostQuickBlockButton(sec) {
@@ -2162,6 +2176,7 @@
                 '.bcui-qbl-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483642; display: none; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 13px; }\n' +
                 'html[data-theme="dark"] .bcui-qbl-toast { background: #202325; color: #e5e7eb; border-color: #3f4448; box-shadow: 0 6px 20px rgba(0,0,0,.6); }\n' +
                 '.bcui-qbl-toast.show { display: flex; }\n' +
+                '.bcui-qbl-msg { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n' +
                 '.bcui-qbl-undo { padding: 2px 8px; border-radius: 4px; border: 1px solid #cbd5e1; background: transparent; color: #0284c7; font-size: 12px; cursor: pointer; }\n' +
                 'html[data-theme="dark"] .bcui-qbl-undo { border-color: #475569; color: #38bdf8; }'
             );
@@ -2320,7 +2335,7 @@
 
         const LIST = [
             { id: 'blacklist', cfg: 'blacklist', ui: 'bl-en', name: '黑名單',
-              desc: '隱藏黑名單的人的文章、留言（連同回覆他們的留言）、搜尋結果與推噓名單',
+              desc: '隱藏黑名單的人的文章、留言（連同回覆他們的留言）、搜尋結果與推噓名單，也能單獨隱藏文章',
               where: () => IS_BL_PAGE, run: w => (w ? blCtl.start() : blCtl.stop()) },
             { id: 'layoutTweaks', cfg: 'layoutTweaks', ui: 'lt-en', name: '搜尋欄置左',
               desc: '頂部列的搜尋欄靠左排列',
@@ -2603,6 +2618,7 @@
         // --- 分頁：黑名單與推噓數 ---
         const blStatusEl = h('div', { className: 'bcui-status' });
         const blListEl = h('div', { className: 'bcui-list' });
+        const threadListEl = h('div', { className: 'bcui-list' });
         const blAddInput = h('input', {
             className: 'bcui-input',
             placeholder: '輸入 ID 或貼小屋網址，可一次多筆',
@@ -2677,6 +2693,17 @@
                 ]);
             });
             blListEl.replaceChildren(...(rows.length ? rows : [h('div', { style: 'color:#888;font-size:12px;', text: '目前沒有手動隱藏 ID' })]));
+
+            const threads = readHiddenThreads();
+            threadListEl.replaceChildren(...(threads.length ? threads.map(({ key, title }) => h('div', { className: 'bcui-item' }, [
+                h('span', { title }, [h('a', { href: `https://forum.gamer.com.tw/C.php?${key}`, target: '_blank', style: 'color:inherit;', text: title })]),
+                h('button', {
+                    className: 'bcui-btn',
+                    style: 'padding:1px 6px;',
+                    text: '刪',
+                    onClick: () => changeHiddenThreads(readHiddenThreads().filter(x => x.key !== key))
+                })
+            ])) : [h('div', { style: 'color:#888;font-size:12px;', text: '在文章列表按 ⊘ 隱藏的文章會列在這裡' })]));
         }
 
         function addBlacklistIds() {
@@ -2725,6 +2752,10 @@
                     h('button', { className: 'bcui-btn primary', text: '加入', onClick: addBlacklistIds })
                 ]),
                 blListEl
+            ]),
+            h('div', { className: 'bcui-card' }, [
+                h('div', { className: 'bcui-title', text: '隱藏的文章' }),
+                threadListEl
             ])
         ]);
 
