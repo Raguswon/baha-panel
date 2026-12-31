@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.93
+// @version      3.94
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -256,6 +256,8 @@
         return `bsn=${p.get('bsn')}&snA=${p.get('snA')}`;
     }
 
+    const isHiddenThread = row => !!threadLink(row) && hiddenThreads.has(threadKey(threadLink(row)));
+
     function rebuildBlackListSet() {
         hiddenThreads = new Set(readHiddenThreads().map(x => x.key));
         blackListSet = new Set(officialBlackList);
@@ -382,15 +384,13 @@
         });
 
         document.querySelectorAll('.search-result_article').forEach(art => {
-            art.classList.toggle('BLHidden', [...art.querySelectorAll('a[href]')].some(a => isBlacklistedLink(a)));
+            art.classList.toggle('BLHidden', [...art.querySelectorAll('a[href]')].some(a => isBlacklistedLink(a)) || isHiddenThread(art));
         });
 
         // 文章列表：看發文者，不看最後回覆的人
         document.querySelectorAll('.b-list__row').forEach(row => {
             if (config.blacklist.quickBlockBtn !== false) ensureHideThreadButton(row);
-            const link = threadLink(row);
-            row.classList.toggle('BLHidden', isBlacklistedLink(row.querySelector('.b-list__count__user a[href]')) ||
-                (!!link && hiddenThreads.has(threadKey(link))));
+            row.classList.toggle('BLHidden', isBlacklistedLink(row.querySelector('.b-list__count__user a[href]')) || isHiddenThread(row));
         });
 
         // 小屋創作留言；回覆串包在母留言裡，母留言隱藏時整串一起隱藏
