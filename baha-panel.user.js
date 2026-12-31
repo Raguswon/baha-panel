@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.91
+// @version      3.92
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -1450,10 +1450,16 @@
             const reopen = !panel || panel.dataset.kind !== kind;
             closePanel();
             if (!reopen) return; // 再按同一顆就是收起
-            // 原生通知彈窗開著就先關掉
-            const noticeLi = document.querySelector('li.main-nav__item.notification');
-            const popover = document.querySelector('.main-nav .notice-popover');
-            if (popover && getComputedStyle(popover).display !== 'none') (noticeLi.querySelector('button') || noticeLi).click();
+            // 原生彈窗（通知、聊天、會員選單）開著就先關掉
+            for (const [liSel, popSel] of [
+                ['li.main-nav__item.notification', '.notice-popover'],
+                ['li.main-nav__item.bahamut-now', '.chat-popover'],
+                ['li.main-nav__item.member__content', '.member-popover']
+            ]) {
+                const li = document.querySelector(liSel);
+                const pop = document.querySelector(popSel);
+                if (li && pop && getComputedStyle(pop).display !== 'none') (li.querySelector('button, a') || li).click();
+            }
 
             const list = h('ul', { className: 'bnx-list' });
             panel = h('div', { className: 'bnx-panel' }, [
