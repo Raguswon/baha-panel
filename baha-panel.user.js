@@ -6,7 +6,7 @@
 // @homepageURL  https://github.com/Raguswon/baha-panel
 // @downloadURL  https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
 // @updateURL    https://raw.githubusercontent.com/Raguswon/baha-panel/main/baha-panel.user.js
-// @version      3.94
+// @version      3.95
 // @description  黑名單、自訂背景、樓層導覽與高度、X 推文卡片、貼圖最愛、我的圖片、發文輪播修正、隱藏推噓數、收起左側欄。Alt+B 開啟面板
 // @match        https://forum.gamer.com.tw/*
 // @match        https://home.gamer.com.tw/*
@@ -62,6 +62,7 @@
         counts: null, // 隱藏推噓數 { hideGp, hideBp }，第一次執行時決定
         navExtras: { enabled: true },
         layoutTweaks: { enabled: true },
+        navRow: { shift: 0 }, // 右上角按鈕往左移，視窗寬度的 %
         sidebar: { enabled: true },
         editorSwiper: { enabled: true },
         myImages: { enabled: true },
@@ -1487,7 +1488,7 @@
             const nav = document.querySelector('.main-nav');
             const nr = nav ? nav.getBoundingClientRect() : btn.getBoundingClientRect();
             panel.style.top = nr.bottom + 'px';
-            panel.style.right = Math.max(0, document.documentElement.clientWidth - nr.right) + 'px';
+            panel.style.right = `calc(${Math.max(0, document.documentElement.clientWidth - nr.right)}px + var(--bcui-nav-shift, 0px))`;
             document.addEventListener('mousedown', onOutside, true);
             document.addEventListener('keydown', onKey, true);
             load(list, kind);
@@ -2192,6 +2193,17 @@
             );
         }
 
+        // 右上角那排按鈕往左移，底下跳出的清單（含訂閱、推薦）跟著移
+        if (config.navRow.shift > 0) {
+            rules.push(
+                '@media (min-width: 768px) {\n' +
+                `  html { --bcui-nav-shift: ${config.navRow.shift}vw; }\n` +
+                '  .main-nav .main-nav__row { margin-right: calc(24px + var(--bcui-nav-shift)) !important; }\n' +
+                '  .main-nav .member-service { right: var(--bcui-nav-shift) !important; }\n' +
+                '}'
+            );
+        }
+
         if (bg.enabled) {
             rules.push(
                 'html, body, #BH-background, .BH-background, .main-container, #BH-wrapper, #BH-master, .BH-forum-main, .c-section {\n' +
@@ -2539,6 +2551,15 @@
                     checkbox(d.ui, d.name, d.cfg, 'enabled'),
                     h('div', { style: 'margin-left: 22px; font-size: 11px; color: #94a3b8; line-height: 1.4;', text: d.desc })
                 ]))
+            ]),
+            h('div', { className: 'bcui-card' }, [
+                h('div', { className: 'bcui-title' }, [h('span', { text: '右上角按鈕位置' })]),
+                h('div', { className: 'bcui-grid' }, [
+                    field('往左移 %（0 為原位）', bind(
+                        h('input', { className: 'bcui-input', id: 'nav-shift', type: 'number', min: '0', max: '50', step: '1' }),
+                        'navRow', 'shift', { parse: v => Math.min(50, Math.max(0, Number(v) || 0)) }
+                    ))
+                ])
             ]),
             h('div', { className: 'bcui-card' }, [
                 h('div', { className: 'bcui-title' }, [h('span', { text: '樓層高度設定' })]),
